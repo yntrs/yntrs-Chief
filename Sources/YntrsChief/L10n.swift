@@ -18,8 +18,10 @@ enum L10n {
     static let whisperEngine = "Μηχανή Whisper"
     static let whisperPath = "Διαδρομή Whisper"
     static let whisperModel = "Αρχείο ή όνομα μοντέλου Whisper"
-    static let grokPathHelp = "Το grok CLI πρέπει να είναι εγκατεστημένο και συνδεδεμένο με `grok login`. Η εφαρμογή δεν αποθηκεύει κλειδιά."
-    static let whisperHelp = "Εγκαταστήστε τοπικά το Whisper. Για whisper.cpp δώστε το αρχείο μοντέλου (.bin). Η γλώσσα είναι κλειδωμένη στα Ελληνικά (el)."
+    static let grokPathHelp = "Προαιρετικό. Αν μείνει κενό, η εφαρμογή βρίσκει το grok στο PATH, στο Homebrew και στο ~/.grok/bin. Πρέπει να είστε συνδεδεμένοι με `grok login`. Δεν αποθηκεύονται κλειδιά."
+    static let whisperHelp = "Προαιρετικό. Αν μείνουν κενά, βρίσκει το whisper-cli στο Homebrew και το μοντέλο στο ~/whisper, π.χ. ggml-large-v3.bin. Η γλώσσα είναι κλειδωμένη στα Ελληνικά (el)."
+    static let detectedPrefix = "Βρέθηκε:"
+    static let detectedMissing = "Δεν βρέθηκε αυτόματα"
     static let browse = "Επιλογή…"
 
     static let permissionsSection = "Άδειες"

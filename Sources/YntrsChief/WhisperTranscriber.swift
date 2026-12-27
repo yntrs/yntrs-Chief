@@ -22,8 +22,8 @@ enum WhisperTranscriber {
             throw WhisperTranscriberError.missingBinary
         }
 
-        let engine = settings.whisperEngine
-        let model = settings.whisperModelPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        let engine = settings.resolvedWhisperEngine()
+        let model = settings.resolvedWhisperModelPath() ?? ""
         if engine == .whisperCPP && model.isEmpty {
             throw WhisperTranscriberError.missingModel
         }
@@ -36,7 +36,7 @@ enum WhisperTranscriber {
         let invocation = WhisperCommand.invocation(
             engine: engine,
             executable: executable,
-            modelPath: (model as NSString).expandingTildeInPath,
+            modelPath: model,
             audioPath: audioURL.path,
             outputDirectory: outputDir.path
         )

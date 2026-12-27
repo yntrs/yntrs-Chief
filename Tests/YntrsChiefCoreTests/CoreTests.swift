@@ -101,3 +101,62 @@ final class WhisperCommandTests: XCTestCase {
         XCTAssertEqual(WhisperCommand.sanitize("  Καλημέρα  "), "Καλημέρα")
     }
 }
+
+final class CLILocatorTests: XCTestCase {
+    func testFindsCommandsOnLoginPathAndHomeGrokBin() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("yntrs-locator-\(UUID().uuidString)")
+        let customBin = root.appendingPathComponent("custom-bin")
+        let grokBin = root.appendingPathComponent(".grok/bin")
+        try FileManager.default.createDirectory(at: customBin, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: grokBin, withIntermediateDirectories: true)
+        let whisper = customBin.appendingPathComponent("yntrs-test-whisper-cli")
+        let grok = grokBin.appendingPathComponent("yntrs-test-grok")
+        try makeExecutable(whisper)
+        try makeExecutable(grok)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        XCTAssertEqual(
+            CLILocator.findOnPath(
+                commandNames: ["yntrs-test-whisper-cli"],
+                home: root.path,
+                environmentPATH: "/usr/bin",
+                loginShellPATH: customBin.path,
+                consultLoginShell: false
+            ),
+            whisper.path
+        )
+        XCTAssertEqual(
+            CLILocator.findOnPath(
+                commandNames: ["yntrs-test-grok"],
+                home: root.path,
+                environmentPATH: "/usr/bin",
+                loginShellPATH: nil,
+                consultLoginShell: false
+            ),
+            grok.path
+        )
+    }
+
+    func testPrefersLargeV3ModelInHomeWhisperFolder() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("yntrs-model-\(UUID().uuidString)")
+        let whisperDir = home.appendingPathComponent("whisper")
+        try FileManager.default.createDirectory(at: whisperDir, withIntermediateDirectories: true)
+        try Data("base".utf8).write(to: whisperDir.appendingPathComponent("ggml-base.bin"))
+        try Data("large".utf8).write(to: whisperDir.appendingPathComponent("ggml-large-v3.bin"))
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        XCTAssertEqual(
+            CLILocator.findWhisperModel(home: home.path),
+            whisperDir.appendingPathComponent("ggml-large-v3.bin").path
+        )
+        XCTAssertEqual(
+            CLILocator.resolveWhisperModel(configuredPath: "", home: home.path),
+            whisperDir.appendingPathComponent("ggml-large-v3.bin").path
+        )
+    }
+
+    private func makeExecutable(_ url: URL) throws {
+        try Data("#!/bin/sh\n".utf8).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+    }
+}

@@ -23,8 +23,15 @@ A macOS menu-bar app: global shortcut, local Greek Whisper transcription, local 
 - [Grok CLI](https://docs.grok.com/build/cli) εγκατεστημένο και συνδεδεμένο: `grok login`
   - Για τη χρήση στο πάνελ χρειάζεται Grok Build 2.x (`grok usage --json`)
 - Τοπικό Whisper, ένα από τα δύο:
-  - **whisper.cpp**: `brew install whisper-cpp` και ένα μοντέλο `.bin` (π.χ. `ggml-base.bin`)
+  - **whisper.cpp**: `brew install whisper-cpp` και ένα μοντέλο `.bin`. Αν το μοντέλο είναι στο `~/whisper/ggml-large-v3.bin`, η εφαρμογή το βρίσκει μόνη της.
   - **openai-whisper**: `pip install openai-whisper` και προαιρετικά όνομα μοντέλου όπως `base`
+
+Η εφαρμογή ψάχνει αυτόματα:
+- `whisper-cli` στο PATH και στα `/opt/homebrew/bin`, `/usr/local/bin`
+- μοντέλα στο `~/whisper` και σε άλλους συνηθισμένους φακέλους Whisper
+- `grok` στο PATH του κελύφους σύνδεσης, στο Homebrew και στο `~/.grok/bin`
+
+Οι διαδρομές στις Ρυθμίσεις είναι προαιρετικές.
 
 Η εφαρμογή δεν καλεί πληρωμένα API και δεν αποθηκεύει μυστικά. Χρησιμοποιεί μόνο τοπικές εντολές.
 
@@ -57,7 +64,7 @@ xcodebuild -scheme YntrsChief -configuration Release -destination 'platform=macO
 
 1. Ανοίξτε **Ρυθμίσεις…** από το εικονίδιο της γραμμής μενού.
 2. Ορίστε τη συντόμευση.
-3. Δώστε διαδρομή για `grok`, Whisper και το αρχείο μοντέλου αν δεν είναι στο PATH.
+3. Αν η εφαρμογή δεν βρει αυτόματα το `grok`, το Whisper ή το μοντέλο, δώστε τις διαδρομές στις Ρυθμίσεις.
 4. Χορηγήστε **Μικρόφωνο** και **Προσβασιμότητα**. Αν η εφαρμογή δεν εμφανίζεται στη λίστα Προσβασιμότητας, προσθέστε το `YntrsChief.app` χειροκίνητα.
 5. Κάντε κλικ σε πεδίο κειμένου, πατήστε τη συντόμευση, μιλήστε, πατήστε ξανά.
 

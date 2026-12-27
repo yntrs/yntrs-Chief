@@ -121,6 +121,10 @@ final class SettingsStore: ObservableObject {
         if let raw = UserDefaults.standard.string(forKey: Keys.whisperEngine),
            let engine = WhisperEngine(rawValue: raw) {
             whisperEngine = engine
+        } else if CLILocator.resolve(configuredPath: "", commandNames: ["whisper-cli", "whisper-cpp"]) != nil {
+            whisperEngine = .whisperCPP
+        } else if CLILocator.resolve(configuredPath: "", commandNames: ["whisper"]) != nil {
+            whisperEngine = .openaiWhisper
         } else {
             whisperEngine = .whisperCPP
         }
@@ -140,17 +144,43 @@ extension SettingsStore {
     }
 
     func resolvedWhisperPath() -> String? {
+        if let configured = CLILocator.resolve(
+            configuredPath: whisperPath,
+            commandNames: whisperCommandNames
+        ) {
+            return configured
+        }
+        return CLILocator.resolve(
+            configuredPath: "",
+            commandNames: ["whisper-cli", "whisper-cpp", "whisper"]
+        )
+    }
+
+    func resolvedWhisperEngine() -> WhisperEngine {
+        if let path = resolvedWhisperPath() {
+            return CLILocator.detectWhisperEngine(executablePath: path)
+        }
+        return whisperEngine
+    }
+
+    func resolvedWhisperModelPath() -> String? {
+        let engine = resolvedWhisperEngine()
+        if engine == .openaiWhisper {
+            let configured = whisperModelPath.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !configured.isEmpty {
+                return (configured as NSString).expandingTildeInPath
+            }
+            return CLILocator.resolveWhisperModel(configuredPath: "")
+        }
+        return CLILocator.resolveWhisperModel(configuredPath: whisperModelPath)
+    }
+
+    private var whisperCommandNames: [String] {
         switch whisperEngine {
         case .whisperCPP:
-            return CLILocator.resolve(
-                configuredPath: whisperPath,
-                commandNames: ["whisper-cli", "whisper-cpp", "whisper"]
-            )
+            return ["whisper-cli", "whisper-cpp", "whisper"]
         case .openaiWhisper:
-            return CLILocator.resolve(
-                configuredPath: whisperPath,
-                commandNames: ["whisper"]
-            )
+            return ["whisper", "whisper-cli"]
         }
     }
 }

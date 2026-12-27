@@ -7,6 +7,9 @@ struct SettingsView: View {
     @State private var capturingShortcut = false
     @State private var micState = Permissions.microphoneState()
     @State private var axTrusted = Permissions.accessibilityTrusted(prompt: false)
+    @State private var detectedGrok = SettingsStore.shared.resolvedGrokPath()
+    @State private var detectedWhisper = SettingsStore.shared.resolvedWhisperPath()
+    @State private var detectedModel = SettingsStore.shared.resolvedWhisperModelPath()
 
     var body: some View {
         ScrollView {
@@ -19,9 +22,9 @@ struct SettingsView: View {
             .padding(24)
         }
         .frame(minWidth: 560, minHeight: 640)
-        .onAppear(perform: refreshPermissions)
+        .onAppear(perform: refreshStatus)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            refreshPermissions()
+            refreshStatus()
         }
     }
 
@@ -57,6 +60,7 @@ struct SettingsView: View {
         GroupBox(L10n.toolsSection) {
             VStack(alignment: .leading, spacing: 10) {
                 labeledField(L10n.grokPath, text: $settings.grokPath)
+                detectedLine(detectedGrok)
                 Text(L10n.grokPathHelp)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -68,10 +72,12 @@ struct SettingsView: View {
                 }
 
                 labeledField(L10n.whisperPath, text: $settings.whisperPath)
+                detectedLine(detectedWhisper)
                 HStack {
                     labeledField(L10n.whisperModel, text: $settings.whisperModelPath)
                     Button(L10n.browse) { browseModel() }
                 }
+                detectedLine(detectedModel)
                 Text(L10n.whisperHelp)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -160,6 +166,19 @@ struct SettingsView: View {
         }
     }
 
+    private func detectedLine(_ path: String?) -> some View {
+        Text(path.map { "\(L10n.detectedPrefix) \($0)" } ?? L10n.detectedMissing)
+            .font(.caption)
+            .foregroundStyle(path == nil ? Color.orange : Color.secondary)
+    }
+
+    private func refreshStatus() {
+        refreshPermissions()
+        detectedGrok = settings.resolvedGrokPath()
+        detectedWhisper = settings.resolvedWhisperPath()
+        detectedModel = settings.resolvedWhisperModelPath()
+    }
+
     private func refreshPermissions() {
         micState = Permissions.microphoneState()
         axTrusted = Permissions.accessibilityTrusted(prompt: false)
@@ -172,6 +191,7 @@ struct SettingsView: View {
         panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url {
             settings.whisperModelPath = url.path
+            refreshStatus()
         }
     }
 }

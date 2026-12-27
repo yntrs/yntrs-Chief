@@ -1,4 +1,5 @@
 import Foundation
+import YntrsChiefCore
 
 struct ProcessResult {
     var exitCode: Int32
@@ -59,12 +60,7 @@ enum ProcessRunner {
         }
 
         var environment = ProcessInfo.processInfo.environment
-        let extraPath = CLIPath.joined
-        if let existing = environment["PATH"], !existing.isEmpty {
-            environment["PATH"] = extraPath + ":" + existing
-        } else {
-            environment["PATH"] = extraPath
-        }
+        environment["PATH"] = CLILocator.combinedPATH()
         extraEnvironment.forEach { environment[$0.key] = $0.value }
         process.environment = environment
 
@@ -113,15 +109,4 @@ enum ProcessRunner {
         let stderr = String(data: stderrData, encoding: .utf8) ?? String(data: stderrData, encoding: .isoLatin1) ?? ""
         return ProcessResult(exitCode: process.terminationStatus, stdout: stdout, stderr: stderr)
     }
-}
-
-private enum CLIPath {
-    static let joined = [
-        "/opt/homebrew/bin",
-        "/usr/local/bin",
-        "/usr/bin",
-        "/bin",
-        NSHomeDirectory() + "/.grok/bin",
-        NSHomeDirectory() + "/.local/bin"
-    ].joined(separator: ":")
 }
