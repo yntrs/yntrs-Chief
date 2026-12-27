@@ -9,7 +9,10 @@ final class HotKeyManager {
     private var handlerRef: EventHandlerRef?
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    private var mouseMonitors: [Any] = []
     private var bareKeyCode: UInt32?
+    private var mouseButton: Int?
+    private var mouseClickCount = 2
     private let hotKeyID = EventHotKeyID(signature: OSType(0x594E5452), id: 1)
 
     init() {
@@ -51,6 +54,15 @@ final class HotKeyManager {
         }
     }
 
+    func register(settings: SettingsStore) {
+        unregister()
+        if settings.triggerKind == .mouse {
+            registerMouse(button: settings.mouseButton, clickCount: settings.mouseClickCount)
+            return
+        }
+        register(settings.shortcut)
+    }
+
     func register(_ shortcut: HotKeyShortcut) {
         unregister()
         if shortcut.carbonModifiers == 0 {
@@ -85,7 +97,32 @@ final class HotKeyManager {
             CGEvent.tapEnable(tap: eventTap, enable: false)
             self.eventTap = nil
         }
+        mouseMonitors.forEach { NSEvent.removeMonitor($0) }
+        mouseMonitors.removeAll()
         bareKeyCode = nil
+        mouseButton = nil
+    }
+
+    private func registerMouse(button: Int, clickCount: Int) {
+        mouseButton = button
+        mouseClickCount = max(1, min(3, clickCount))
+        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        let handler: (NSEvent) -> Void = { [weak self] event in
+            guard let self else { return }
+            guard event.buttonNumber == self.mouseButton, event.clickCount == self.mouseClickCount else { return }
+            DispatchQueue.main.async {
+                self.onHotKey?()
+            }
+        }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: handler) {
+            mouseMonitors.append(global)
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { event in
+            handler(event)
+            return event
+        }) {
+            mouseMonitors.append(local)
+        }
     }
 
     private func registerBareKey(_ keyCode: UInt32) {

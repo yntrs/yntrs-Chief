@@ -88,9 +88,21 @@ final class SettingsStore: ObservableObject {
     @Published var shortcut: HotKeyShortcut {
         didSet { saveShortcut() }
     }
-    @Published var triggerIsSingleKey: Bool {
+    @Published var triggerKind: TriggerKind {
         didSet {
-            UserDefaults.standard.set(triggerIsSingleKey, forKey: Keys.triggerIsSingleKey)
+            UserDefaults.standard.set(triggerKind.rawValue, forKey: Keys.triggerKind)
+            NotificationCenter.default.post(name: .shortcutDidChange, object: nil)
+        }
+    }
+    @Published var mouseButton: Int {
+        didSet {
+            UserDefaults.standard.set(mouseButton, forKey: Keys.mouseButton)
+            NotificationCenter.default.post(name: .shortcutDidChange, object: nil)
+        }
+    }
+    @Published var mouseClickCount: Int {
+        didSet {
+            UserDefaults.standard.set(mouseClickCount, forKey: Keys.mouseClickCount)
             NotificationCenter.default.post(name: .shortcutDidChange, object: nil)
         }
     }
@@ -109,7 +121,9 @@ final class SettingsStore: ObservableObject {
 
     private enum Keys {
         static let shortcut = "shortcut"
-        static let triggerIsSingleKey = "triggerIsSingleKey"
+        static let triggerKind = "triggerKind"
+        static let mouseButton = "mouseButton"
+        static let mouseClickCount = "mouseClickCount"
         static let grokPath = "grokPath"
         static let whisperPath = "whisperPath"
         static let whisperModelPath = "whisperModelPath"
@@ -123,7 +137,16 @@ final class SettingsStore: ObservableObject {
         } else {
             shortcut = .default
         }
-        triggerIsSingleKey = UserDefaults.standard.bool(forKey: Keys.triggerIsSingleKey)
+        if let raw = UserDefaults.standard.string(forKey: Keys.triggerKind),
+           let kind = TriggerKind(rawValue: raw) {
+            triggerKind = kind
+        } else {
+            triggerKind = .shortcut
+        }
+        let storedButton = UserDefaults.standard.object(forKey: Keys.mouseButton) as? Int
+        mouseButton = storedButton ?? 2
+        let storedClicks = UserDefaults.standard.integer(forKey: Keys.mouseClickCount)
+        mouseClickCount = (1...3).contains(storedClicks) ? storedClicks : 2
         grokPath = UserDefaults.standard.string(forKey: Keys.grokPath) ?? ""
         whisperPath = UserDefaults.standard.string(forKey: Keys.whisperPath) ?? ""
         whisperModelPath = UserDefaults.standard.string(forKey: Keys.whisperModelPath) ?? ""
@@ -192,6 +215,11 @@ extension SettingsStore {
             return ["whisper", "whisper-cli"]
         }
     }
+}
+
+enum TriggerKind: String, CaseIterable {
+    case shortcut
+    case mouse
 }
 
 extension Notification.Name {

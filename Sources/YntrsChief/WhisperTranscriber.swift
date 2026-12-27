@@ -73,7 +73,7 @@ enum WhisperTranscriber {
         guard let transcript = WhisperCommand.transcript(
             fromStdout: result.stdout,
             outputFile: invocation.outputTextFile
-        ) else {
+        ), !WhisperCommand.isSilenceHallucination(transcript) else {
             throw WhisperTranscriberError.empty
         }
         return transcript

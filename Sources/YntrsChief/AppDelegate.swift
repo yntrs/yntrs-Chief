@@ -25,11 +25,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupStatusItem()
         CLILocator.warmUp()
         pipeline = DictationPipeline(settings: settings, panel: panel)
-        pipeline?.prefetchUsage()
         hotKeyManager.onHotKey = { [weak self] in
             self?.pipeline?.handleHotKey()
         }
-        hotKeyManager.register(settings.shortcut)
+        hotKeyManager.register(settings: settings)
 
         NotificationCenter.default.addObserver(
             self,
@@ -51,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func shortcutChanged() {
-        hotKeyManager.register(settings.shortcut)
+        hotKeyManager.register(settings: settings)
     }
 
     private func setupStatusItem() {

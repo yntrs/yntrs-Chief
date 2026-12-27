@@ -33,34 +33,53 @@ struct SettingsView: View {
     private var shortcutSection: some View {
         GroupBox(L10n.shortcutSection) {
             VStack(alignment: .leading, spacing: 8) {
-                Picker("", selection: $settings.triggerIsSingleKey) {
-                    Text(L10n.triggerShortcut).tag(false)
-                    Text(L10n.triggerSingleKey).tag(true)
+                Picker("", selection: $settings.triggerKind) {
+                    Text(L10n.triggerShortcut).tag(TriggerKind.shortcut)
+                    Text(L10n.triggerMouse).tag(TriggerKind.mouse)
                 }
                 .pickerStyle(.segmented)
-                HStack {
-                    Text(settings.shortcut.displayString)
-                        .font(.title2.monospaced())
-                    Spacer()
-                    Button(capturingShortcut ? L10n.shortcutListening : L10n.shortcutChange) {
-                        capturingShortcut = true
-                    }
-                    .background(
-                        ShortcutCaptureView(
-                            isCapturing: $capturingShortcut,
-                            allowBareKey: settings.triggerIsSingleKey
-                        ) { shortcut in
-                            settings.shortcut = shortcut
-                            capturingShortcut = false
+
+                if settings.triggerKind == .shortcut {
+                    HStack {
+                        Text(settings.shortcut.displayString)
+                            .font(.title2.monospaced())
+                        Spacer()
+                        Button(capturingShortcut ? L10n.shortcutListening : L10n.shortcutChange) {
+                            capturingShortcut = true
                         }
-                    )
+                        .background(
+                            ShortcutCaptureView(
+                                isCapturing: $capturingShortcut,
+                                allowBareKey: false
+                            ) { shortcut in
+                                settings.shortcut = shortcut
+                                capturingShortcut = false
+                            }
+                        )
+                    }
+                    Text(L10n.shortcutHelp)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(L10n.shortcutDefaultHint)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Picker(L10n.mouseButtonLabel, selection: $settings.mouseButton) {
+                        Text(L10n.mouseLeft).tag(0)
+                        Text(L10n.mouseRight).tag(1)
+                        Text(L10n.mouseMiddle).tag(2)
+                        Text(L10n.mouseBack).tag(3)
+                        Text(L10n.mouseForward).tag(4)
+                    }
+                    Picker(L10n.mouseClickLabel, selection: $settings.mouseClickCount) {
+                        Text(L10n.mouseSingle).tag(1)
+                        Text(L10n.mouseDouble).tag(2)
+                        Text(L10n.mouseTriple).tag(3)
+                    }
+                    Text(L10n.mouseHelp)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                Text(L10n.shortcutHelp)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(L10n.shortcutDefaultHint)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             .padding(8)
         }

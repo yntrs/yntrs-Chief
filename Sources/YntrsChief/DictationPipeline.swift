@@ -18,7 +18,6 @@ final class DictationPipeline {
     private var snapshot: FocusedFieldSnapshot?
     private var audioURL: URL?
     private var workTask: Task<Void, Never>?
-    private var usageTask: Task<Void, Never>?
     private var meterTimer: Timer?
     private var globalKeyMonitor: Any?
     private var localKeyMonitor: Any?
@@ -32,13 +31,6 @@ final class DictationPipeline {
         self.panel = panel
         self.panel.model.onCopy = { [weak self] in
             self?.copyPendingReply()
-        }
-    }
-
-    func prefetchUsage() {
-        usageTask?.cancel()
-        usageTask = Task { @MainActor in
-            await self.refreshUsage()
         }
     }
 
@@ -112,12 +104,18 @@ final class DictationPipeline {
         panel.showListening()
         startMeters()
         startKeyMonitor()
-        prefetchUsage()
     }
 
     private func finishAndSend() {
         guard phase == .listening else { return }
         stopMeters()
+
+        if !heardSpeech {
+            recorder.cancel()
+            showNothingHeard()
+            return
+        }
+
         phase = .working
         panel.update(status: L10n.panelWorking, listening: false)
 
@@ -137,6 +135,10 @@ final class DictationPipeline {
                 self.panel.update(status: L10n.panelWorkingWhisper, listening: false)
                 let transcript = try await WhisperTranscriber.transcribe(audioURL: recorded, settings: settings)
                 guard !Task.isCancelled else { return }
+                if WhisperCommand.isSilenceHallucination(transcript) {
+                    self.showNothingHeard()
+                    return
+                }
 
                 self.panel.update(status: L10n.panelWorkingGrok, listening: false)
                 let reply = try await GrokClient.composeReply(
@@ -146,32 +148,65 @@ final class DictationPipeline {
                 )
                 guard !Task.isCancelled else { return }
 
+                let cleaned = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !cleaned.isEmpty, !WhisperCommand.isSilenceHallucination(cleaned) else {
+                    self.showNothingHeard()
+                    return
+                }
+
                 let original = field ?? FocusedFieldSnapshot(app: nil, element: nil, text: nil, isTextField: false)
                 if AccessibilityBridge.isOriginalFieldStillFocused(original),
-                   AccessibilityBridge.insert(reply, into: original) {
+                   AccessibilityBridge.insert(cleaned, into: original) {
                     self.panel.update(status: L10n.panelDone)
                     try? await Task.sleep(nanoseconds: 800_000_000)
                     self.finishIdle()
                 } else {
-                    self.showCopyFallback(reply)
+                    self.showCopyFallback(cleaned)
                 }
             } catch is CancellationError {
                 self.finishIdle()
+            } catch let error as WhisperTranscriberError where error.isEmptyCapture {
+                self.showNothingHeard()
             } catch {
                 self.fail(Self.safeErrorMessage(error))
             }
         }
     }
 
+    private func showNothingHeard() {
+        stopMeters()
+        stopKeyMonitor()
+        workTask = nil
+        recorder.cancel()
+        snapshot = nil
+        audioURL = nil
+        pendingCopyText = nil
+        phase = .idle
+        panel.showNotice(L10n.panelEmptyTranscript)
+        startKeyMonitor()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            if self.phase == .idle {
+                self.stopKeyMonitor()
+                self.panel.hide()
+            }
+        }
+    }
+
     private func showCopyFallback(_ reply: String) {
-        pendingCopyText = reply
+        let cleaned = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else {
+            showNothingHeard()
+            return
+        }
+        pendingCopyText = cleaned
         phase = .awaitingCopy
-        panel.showCopyableReply(reply)
+        panel.showCopyableReply(cleaned)
         startKeyMonitor()
     }
 
     private func copyPendingReply() {
-        guard let pendingCopyText else { return }
+        guard let pendingCopyText, !pendingCopyText.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(pendingCopyText, forType: .string)
         panel.markCopied()
@@ -180,19 +215,6 @@ final class DictationPipeline {
             if self.phase == .awaitingCopy {
                 self.finishIdle()
             }
-        }
-    }
-
-    private func refreshUsage() async {
-        let result = await GrokClient.fetchUsage(settings: settings)
-        guard !Task.isCancelled else { return }
-        switch result {
-        case .usage(let usage):
-            panel.updateUsage(GrokUsageParser.displayLines(for: usage))
-        case .text(let lines):
-            panel.updateUsage(lines)
-        case .failure(let message):
-            panel.updateUsage([message])
         }
     }
 
@@ -222,7 +244,12 @@ final class DictationPipeline {
             return
         }
         if now.timeIntervalSince(recordingStartedAt) >= 45 {
-            finishAndSend()
+            if heardSpeech {
+                finishAndSend()
+            } else {
+                recorder.cancel()
+                showNothingHeard()
+            }
         }
     }
 
@@ -249,7 +276,7 @@ final class DictationPipeline {
 
     private func handleKey(_ event: NSEvent) {
         if event.keyCode == 53 {
-            if phase == .listening || phase == .working || phase == .awaitingCopy {
+            if phase == .listening || phase == .working || phase == .awaitingCopy || phase == .idle {
                 cancel()
             }
             return
@@ -272,11 +299,12 @@ final class DictationPipeline {
     }
 
     private func showTransientError(_ message: String) {
-        panel.showListening()
-        panel.update(status: message, isError: true, listening: false)
+        panel.showNotice(message)
+        startKeyMonitor()
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             if self.phase == .idle {
+                self.stopKeyMonitor()
                 self.panel.hide()
             }
         }
@@ -284,6 +312,8 @@ final class DictationPipeline {
 
     private func fail(_ message: String) {
         panel.update(status: message, isError: true, listening: false)
+        panel.model.showsCopy = false
+        panel.model.replyText = ""
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_800_000_000)
             self.finishIdle()
@@ -310,5 +340,12 @@ final class DictationPipeline {
             return grok.errorDescription ?? L10n.panelGrokFailed
         }
         return error.localizedDescription
+    }
+}
+
+private extension WhisperTranscriberError {
+    var isEmptyCapture: Bool {
+        if case .empty = self { return true }
+        return false
     }
 }

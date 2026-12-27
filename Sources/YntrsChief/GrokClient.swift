@@ -17,12 +17,6 @@ enum GrokClientError: LocalizedError {
     }
 }
 
-enum GrokUsageResult {
-    case usage(GrokUsage)
-    case text([String])
-    case failure(String)
-}
-
 enum GrokClient {
     private static let invocationLock = NSLock()
     private static var preferredComposeStyle: ComposeStyle = .strict
@@ -30,53 +24,6 @@ enum GrokClient {
     private enum ComposeStyle {
         case strict
         case compatible
-    }
-
-    static func fetchUsage(settings: SettingsStore) async -> GrokUsageResult {
-        guard let executable = settings.resolvedGrokPath() else {
-            return .failure("Δεν βρέθηκε το grok. Ελέγχθηκε το \(CLILocator.grokHomeBinary()).")
-        }
-
-        var lastFailure = "Το grok usage δεν επέστρεψε αποτέλεσμα."
-        for arguments in GrokUsageCommand.attempts {
-            do {
-                let result = try await ProcessRunner.run(
-                    executable: executable,
-                    arguments: arguments,
-                    extraEnvironment: grokEnvironment(),
-                    timeout: 20
-                )
-                if result.exitCode != 0 {
-                    lastFailure = firstNonEmpty(result.stderr, result.stdout)
-                        ?? "Το grok \(arguments.joined(separator: " ")) απέτυχε (κωδικός \(result.exitCode))."
-                    continue
-                }
-
-                if let payload = extractJSON(from: result.stdout),
-                   let data = payload.data(using: .utf8),
-                   let usage = GrokUsageParser.parse(data: data) {
-                    if usage.isOK {
-                        return .usage(usage)
-                    }
-                    let parsed = GrokUsageParser.displayLines(for: usage)
-                    if !parsed.isEmpty {
-                        return .text(parsed)
-                    }
-                    lastFailure = firstNonEmpty(result.stdout, result.stderr)
-                        ?? "Το grok usage επέστρεψε κατάσταση \(usage.status)."
-                    continue
-                }
-
-                let plain = GrokUsageCommand.displayLines(fromPlainOutput: result.stdout, stderr: result.stderr)
-                if !plain.isEmpty {
-                    return .text(plain)
-                }
-                lastFailure = firstNonEmpty(result.stdout, result.stderr) ?? lastFailure
-            } catch {
-                lastFailure = error.localizedDescription
-            }
-        }
-        return .failure(lastFailure)
     }
 
     static func composeReply(transcript: String, fieldText: String?, settings: SettingsStore) async throws -> String {
@@ -163,15 +110,6 @@ enum GrokClient {
             "HOME": home,
             "GROK_HOME": (home as NSString).appendingPathComponent(".grok")
         ]
-    }
-
-    private static func extractJSON(from stdout: String) -> String? {
-        let trimmed = stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasPrefix("{") { return trimmed }
-        if let start = trimmed.firstIndex(of: "{"), let end = trimmed.lastIndex(of: "}") {
-            return String(trimmed[start...end])
-        }
-        return nil
     }
 
     private static func firstNonEmpty(_ values: String...) -> String? {

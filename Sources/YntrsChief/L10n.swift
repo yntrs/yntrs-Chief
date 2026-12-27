@@ -8,12 +8,23 @@ enum L10n {
 
     static let settingsTitle = "yntrs Chief"
     static let shortcutSection = "Ενεργοποίηση"
-    static let shortcutHelp = "Επιλέξτε συνδυασμό πλήκτρων ή ένα μόνο πλήκτρο. Πατήστε «Αλλαγή» και μετά το πλήκτρο."
+    static let shortcutHelp = "Πατήστε «Αλλαγή» και μετά τον συνδυασμό πλήκτρων."
     static let shortcutChange = "Αλλαγή"
     static let shortcutListening = "Πατήστε τώρα το πλήκτρο…"
     static let shortcutDefaultHint = "Προεπιλογή: Control + Option + Space"
     static let triggerShortcut = "Συντόμευση"
-    static let triggerSingleKey = "Ένα πλήκτρο"
+    static let triggerMouse = "Κουμπί ποντικιού"
+    static let mouseButtonLabel = "Κουμπί"
+    static let mouseClickLabel = "Κλικ"
+    static let mouseLeft = "Αριστερό"
+    static let mouseRight = "Δεξί"
+    static let mouseMiddle = "Μεσαίο"
+    static let mouseBack = "Πίσω"
+    static let mouseForward = "Εμπρός"
+    static let mouseSingle = "Ένα κλικ"
+    static let mouseDouble = "Διπλό κλικ"
+    static let mouseTriple = "Τριπλό κλικ"
+    static let mouseHelp = "Το κουμπί ποντικιού ενεργοποιεί την ακρόαση. Το αριστερό ένα κλικ πιάνει κάθε κανονικό κλικ."
 
     static let toolsSection = "Τοπικά εργαλεία"
     static let grokPath = "Διαδρομή grok"
@@ -30,7 +41,7 @@ enum L10n {
     static let microphoneTitle = "Μικρόφωνο"
     static let microphoneExplain = "Το μικρόφωνο χρειάζεται για να καταγράψει το αίτημά σας. Η ηχογράφηση μένει σε αυτόν τον Mac και μεταγράφεται τοπικά με Whisper."
     static let accessibilityTitle = "Προσβασιμότητα"
-    static let accessibilityExplain = "Η Προσβασιμότητα χρειάζεται για να διαβάσει το εστιασμένο πεδίο, να πιάσει Enter/Esc και να εισαγάγει μόνο το κείμενο του Grok."
+    static let accessibilityExplain = "Η Προσβασιμότητα χρειάζεται για να διαβάσει το εστιασμένο πεδίο, να πιάσει Enter/Esc, το κουμπί ποντικιού και να εισαγάγει μόνο το κείμενο του Grok."
     static let requestMicrophone = "Αίτημα μικροφώνου"
     static let requestAccessibility = "Αίτημα Προσβασιμότητας"
     static let openMicSettings = "Ρυθμίσεις μικροφώνου"
@@ -38,10 +49,10 @@ enum L10n {
     static let granted = "Χορηγήθηκε"
     static let notGranted = "Δεν έχει χορηγηθεί"
 
-    static let howToSection = "Χρήση"
+    static let howToSection = "Οδηγίες"
     static let howToBody = """
     1. Τοποθετήστε τον δρομέα σε ένα πεδίο κειμένου.
-    2. Πατήστε το πλήκτρο ενεργοποίησης. Εμφανίζεται το παράθυρο ακρόασης με κύμα ήχου.
+    2. Πατήστε τη συντόμευση ή το κουμπί ποντικιού. Εμφανίζεται το παράθυρο ακρόασης με κύμα ήχου.
     3. Πείτε ό,τι θέλετε: μετάφραση, υπολογισμό, πληροφορία, αγγλικό κείμενο ή οτιδήποτε άλλο.
     4. Σταματήστε να μιλάτε. Μετά από 3 δευτερόλεπτα σιωπής γίνεται αποστολή. Το Enter στέλνει αμέσως. Το Esc ακυρώνει.
     5. Αν το αρχικό πεδίο είναι ακόμα ενεργό, μπαίνει μόνο το κείμενο του Grok. Αλλιώς το κείμενο μένει στο παράθυρο με κουμπί Αντιγραφή.
@@ -56,10 +67,9 @@ enum L10n {
     static let panelNeedAX = "Χρειάζεται άδεια Προσβασιμότητας."
     static let panelNeedWhisper = "Δεν βρέθηκε το Whisper ή το μοντέλο."
     static let panelNeedGrok = "Δεν βρέθηκε το grok CLI."
-    static let panelEmptyTranscript = "Δεν αναγνωρίστηκε ομιλία."
+    static let panelEmptyTranscript = "Δεν ακούστηκε ομιλία."
     static let panelGrokFailed = "Το Grok απέτυχε. Δεν επικολλήθηκε μεταγραφή."
     static let panelInsertFailed = "Δεν ήταν δυνατή η εισαγωγή στο πεδίο."
-    static let panelUsageLoading = "Ανάγνωση χρήσης Grok…"
     static let panelCopy = "Αντιγραφή"
     static let panelCopied = "Αντιγράφηκε."
     static let panelCopyHint = "Το αρχικό πεδίο δεν είναι ενεργό. Αντιγράψτε το κείμενο."

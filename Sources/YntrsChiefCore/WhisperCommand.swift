@@ -108,6 +108,35 @@ public enum WhisperCommand {
                 return true
             }
         let text = lines.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
+        guard !text.isEmpty, !isSilenceHallucination(text) else { return nil }
+        return text
+    }
+
+    public static func isSilenceHallucination(_ raw: String) -> Bool {
+        let text = raw
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .replacingOccurrences(of: ".", with: "")
+            .replacingOccurrences(of: "!", with: "")
+        guard !text.isEmpty else { return true }
+
+        let markers = [
+            "υπότιτλοι authorwave",
+            "υποτιτλοι authorwave",
+            "authorwave",
+            "υπότιτλοι από την amara",
+            "υποτιτλοι απο την amara",
+            "amara.org",
+            "υπότιτλοι από",
+            "subtitles by",
+            "thanks for watching",
+            "σας ευχαριστώ που παρακολουθήσατε"
+        ]
+        if markers.contains(where: { text.contains($0) }) {
+            return true
+        }
+
+        let words = text.split{ $0.isWhitespace || $0.isPunctuation }
+        return words.isEmpty
     }
 }

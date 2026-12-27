@@ -108,6 +108,9 @@ final class WhisperCommandTests: XCTestCase {
     func testSanitizeDropsBlankOutput() {
         XCTAssertNil(WhisperCommand.sanitize("\n\n"))
         XCTAssertEqual(WhisperCommand.sanitize("  Καλημέρα  "), "Καλημέρα")
+        XCTAssertNil(WhisperCommand.sanitize("Υπότιτλοι AUTHORWAVE"))
+        XCTAssertTrue(WhisperCommand.isSilenceHallucination("Υπότιτλοι AUTHORWAVE"))
+        XCTAssertFalse(WhisperCommand.isSilenceHallucination("γράψε ότι θα αργήσω"))
     }
 }
 
