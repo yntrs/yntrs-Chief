@@ -19,38 +19,64 @@ enum GrokClientError: LocalizedError {
 
 enum GrokUsageResult {
     case usage(GrokUsage)
+    case text([String])
     case failure(String)
 }
 
 enum GrokClient {
+    private static let invocationLock = NSLock()
+    private static var preferredComposeStyle: ComposeStyle = .strict
+
+    private enum ComposeStyle {
+        case strict
+        case compatible
+    }
+
     static func fetchUsage(settings: SettingsStore) async -> GrokUsageResult {
         guard let executable = settings.resolvedGrokPath() else {
             return .failure("Δεν βρέθηκε το grok. Ελέγχθηκε το \(CLILocator.grokHomeBinary()).")
         }
-        do {
-            let result = try await ProcessRunner.run(
-                executable: executable,
-                arguments: ["usage", "--json"],
-                extraEnvironment: grokEnvironment(),
-                timeout: 20
-            )
-            if result.exitCode != 0 {
-                let detail = firstNonEmpty(result.stderr, result.stdout) ?? "Το grok usage --json απέτυχε (κωδικός \(result.exitCode))."
-                return .failure(detail)
+
+        var lastFailure = "Το grok usage δεν επέστρεψε αποτέλεσμα."
+        for arguments in GrokUsageCommand.attempts {
+            do {
+                let result = try await ProcessRunner.run(
+                    executable: executable,
+                    arguments: arguments,
+                    extraEnvironment: grokEnvironment(),
+                    timeout: 20
+                )
+                if result.exitCode != 0 {
+                    lastFailure = firstNonEmpty(result.stderr, result.stdout)
+                        ?? "Το grok \(arguments.joined(separator: " ")) απέτυχε (κωδικός \(result.exitCode))."
+                    continue
+                }
+
+                if let payload = extractJSON(from: result.stdout),
+                   let data = payload.data(using: .utf8),
+                   let usage = GrokUsageParser.parse(data: data) {
+                    if usage.isOK {
+                        return .usage(usage)
+                    }
+                    let parsed = GrokUsageParser.displayLines(for: usage)
+                    if !parsed.isEmpty {
+                        return .text(parsed)
+                    }
+                    lastFailure = firstNonEmpty(result.stdout, result.stderr)
+                        ?? "Το grok usage επέστρεψε κατάσταση \(usage.status)."
+                    continue
+                }
+
+                let plain = GrokUsageCommand.displayLines(fromPlainOutput: result.stdout, stderr: result.stderr)
+                if !plain.isEmpty {
+                    return .text(plain)
+                }
+                lastFailure = firstNonEmpty(result.stdout, result.stderr) ?? lastFailure
+            } catch {
+                lastFailure = error.localizedDescription
             }
-            let payload = extractJSON(from: result.stdout) ?? result.stdout
-            guard let data = payload.data(using: .utf8),
-                  let usage = GrokUsageParser.parse(data: data) else {
-                let detail = firstNonEmpty(result.stdout, result.stderr) ?? "Το grok usage --json δεν επέστρεψε έγκυρο JSON."
-                return .failure(detail)
-            }
-            if usage.isOK {
-                return .usage(usage)
-            }
-            return .failure(firstNonEmpty(result.stdout, result.stderr) ?? "Το grok usage επέστρεψε κατάσταση \(usage.status).")
-        } catch {
-            return .failure(error.localizedDescription)
         }
+        return .failure(lastFailure)
     }
 
     static func composeReply(transcript: String, fieldText: String?, settings: SettingsStore) async throws -> String {
@@ -80,20 +106,21 @@ enum GrokClient {
             "--disallowed-tools", "run_terminal_cmd,read_file,grep,list_dir,search_replace,write,web_search,web_fetch,Agent"
         ]
 
+        let fallbackArgs = [
+            "--no-auto-update",
+            "--prompt-file", promptFile.path,
+            "--output-format", "json"
+        ]
+        let firstArgs = currentComposeStyle() == .compatible ? fallbackArgs : strictArgs
         var result = try await ProcessRunner.run(
             executable: executable,
-            arguments: strictArgs,
+            arguments: firstArgs,
             currentDirectory: workDir.path,
             extraEnvironment: grokEnvironment(),
             timeout: 120
         )
 
-        if result.exitCode != 0 {
-            let fallbackArgs = [
-                "--no-auto-update",
-                "--prompt-file", promptFile.path,
-                "--output-format", "json"
-            ]
+        if result.exitCode != 0, firstArgs != fallbackArgs {
             result = try await ProcessRunner.run(
                 executable: executable,
                 arguments: fallbackArgs,
@@ -101,6 +128,11 @@ enum GrokClient {
                 extraEnvironment: grokEnvironment(),
                 timeout: 120
             )
+            if result.exitCode == 0 {
+                setComposeStyle(.compatible)
+            }
+        } else if result.exitCode == 0 {
+            setComposeStyle(firstArgs == fallbackArgs ? .compatible : .strict)
         }
 
         guard result.exitCode == 0 else {
@@ -110,6 +142,18 @@ enum GrokClient {
             throw GrokClientError.emptyReply
         }
         return reply
+    }
+
+    private static func currentComposeStyle() -> ComposeStyle {
+        invocationLock.lock()
+        defer { invocationLock.unlock() }
+        return preferredComposeStyle
+    }
+
+    private static func setComposeStyle(_ style: ComposeStyle) {
+        invocationLock.lock()
+        preferredComposeStyle = style
+        invocationLock.unlock()
     }
 
     private static func grokEnvironment() -> [String: String] {

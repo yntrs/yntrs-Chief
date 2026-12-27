@@ -42,7 +42,9 @@ public enum WhisperCommand {
                 "--task", "transcribe",
                 "--output_dir", outputDirectory,
                 "--output_format", "txt",
-                "--verbose", "False"
+                "--verbose", "False",
+                "--threads", "\(whisperThreadCount())",
+                "--fp16", "False"
             ]
             let model = modelPath.trimmingCharacters(in: .whitespacesAndNewlines)
             if !model.isEmpty {
@@ -57,10 +59,18 @@ public enum WhisperCommand {
                 .appendingPathComponent("whisper-out")
                 .path
             // Language locked to Greek. Do not pass -tr / --translate.
+            // Greedy decode, no temperature fallback, and all CPU cores keep large-v3
+            // while dropping the default beam search of 5.
             let args = [
                 "-m", modelPath,
                 "-l", language,
                 "-f", audioPath,
+                "-t", "\(whisperThreadCount())",
+                "-bs", "1",
+                "-bo", "1",
+                "-nf",
+                "-sns",
+                "-fa",
                 "-otxt",
                 "-of", prefix,
                 "-nt",
@@ -72,6 +82,10 @@ public enum WhisperCommand {
                 outputTextFile: prefix + ".txt"
             )
         }
+    }
+
+    public static func whisperThreadCount() -> Int {
+        max(4, ProcessInfo.processInfo.activeProcessorCount)
     }
 
     public static func transcript(fromStdout stdout: String, outputFile: String?) -> String? {

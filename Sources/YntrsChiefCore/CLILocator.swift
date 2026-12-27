@@ -184,6 +184,12 @@ public enum CLILocator {
         return .openaiWhisper
     }
 
+    public static func warmUp(home: String = realHomeDirectory()) {
+        LoginShellEnvironment.prefetch()
+        _ = grokHomeBinary(home: home)
+        _ = extraSearchPaths(home: home)
+    }
+
     public static func combinedPATH(
         home: String = realHomeDirectory(),
         environmentPATH: String? = ProcessInfo.processInfo.environment["PATH"],
@@ -249,15 +255,40 @@ public enum LoginShellEnvironment {
     private static var cachedPATH: String?
     private static var cachedCommands: [String: String] = [:]
     private static var didLoadPATH = false
+    private static var isLoadingPATH = false
 
     public static var path: String? {
         lock.lock()
-        defer { lock.unlock() }
-        if !didLoadPATH {
-            cachedPATH = capturePATH()
-            didLoadPATH = true
+        if didLoadPATH {
+            let value = cachedPATH
+            lock.unlock()
+            return value
         }
-        return cachedPATH
+        lock.unlock()
+        prefetch()
+        lock.lock()
+        let value = cachedPATH
+        lock.unlock()
+        return value
+    }
+
+    public static func prefetch() {
+        lock.lock()
+        if didLoadPATH || isLoadingPATH {
+            lock.unlock()
+            return
+        }
+        isLoadingPATH = true
+        lock.unlock()
+
+        DispatchQueue.global(qos: .utility).async {
+            let captured = capturePATH()
+            lock.lock()
+            cachedPATH = captured
+            didLoadPATH = true
+            isLoadingPATH = false
+            lock.unlock()
+        }
     }
 
     public static func commandPath(_ name: String) -> String? {

@@ -41,11 +41,29 @@ enum WhisperTranscriber {
             outputDirectory: outputDir.path
         )
 
-        let result = try await ProcessRunner.run(
+        var result = try await ProcessRunner.run(
             executable: invocation.executable,
             arguments: invocation.arguments,
             timeout: 180
         )
+
+        if result.exitCode != 0, engine == .whisperCPP, Self.looksLikeUnknownFlag(result.stderr) {
+            // Keep large-v3, Greek lock, and text output. Drop speed flags if this whisper-cli rejects them.
+            let fallback = [
+                "-m", model,
+                "-l", WhisperCommand.language,
+                "-f", audioURL.path,
+                "-otxt",
+                "-of", URL(fileURLWithPath: invocation.outputTextFile ?? "").deletingPathExtension().path,
+                "-nt",
+                "-np"
+            ]
+            result = try await ProcessRunner.run(
+                executable: invocation.executable,
+                arguments: fallback,
+                timeout: 180
+            )
+        }
 
         if result.exitCode != 0 {
             let detail = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -59,5 +77,13 @@ enum WhisperTranscriber {
             throw WhisperTranscriberError.empty
         }
         return transcript
+    }
+
+    private static func looksLikeUnknownFlag(_ stderr: String) -> Bool {
+        let text = stderr.lowercased()
+        return text.contains("unknown argument")
+            || text.contains("unknown option")
+            || text.contains("invalid argument")
+            || text.contains("unrecognized")
     }
 }

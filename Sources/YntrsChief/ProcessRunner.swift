@@ -72,6 +72,11 @@ enum ProcessRunner {
         process.standardError = stderrPipe
         process.standardInput = FileHandle.nullDevice
 
+        let finished = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in
+            finished.signal()
+        }
+
         do {
             try process.run()
         } catch {
@@ -91,15 +96,9 @@ enum ProcessRunner {
             stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
             group.leave()
         }
-
-        let deadline = Date().addingTimeInterval(timeout)
-        while process.isRunning && Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.05)
-        }
-        if process.isRunning {
+        if finished.wait(timeout: .now() + timeout) == .timedOut {
             process.terminate()
-            Thread.sleep(forTimeInterval: 0.2)
-            if process.isRunning {
+            if finished.wait(timeout: .now() + 0.4) == .timedOut, process.isRunning {
                 process.interrupt()
             }
             _ = group.wait(timeout: .now() + 1)

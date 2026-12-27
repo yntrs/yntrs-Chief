@@ -83,6 +83,10 @@ final class WhisperCommandTests: XCTestCase {
         XCTAssertEqual(invocation.arguments[invocation.arguments.firstIndex(of: "-l")! + 1], "el")
         XCTAssertFalse(invocation.arguments.contains("-tr"))
         XCTAssertFalse(invocation.arguments.contains("--translate"))
+        XCTAssertEqual(invocation.arguments[invocation.arguments.firstIndex(of: "-bs")! + 1], "1")
+        XCTAssertEqual(invocation.arguments[invocation.arguments.firstIndex(of: "-bo")! + 1], "1")
+        XCTAssertTrue(invocation.arguments.contains("-nf"))
+        XCTAssertTrue(invocation.arguments.contains("-t"))
         XCTAssertEqual(invocation.outputTextFile, "/tmp/out/whisper-out.txt")
     }
 
@@ -104,6 +108,21 @@ final class WhisperCommandTests: XCTestCase {
     func testSanitizeDropsBlankOutput() {
         XCTAssertNil(WhisperCommand.sanitize("\n\n"))
         XCTAssertEqual(WhisperCommand.sanitize("  Καλημέρα  "), "Καλημέρα")
+    }
+}
+
+final class GrokUsageCommandTests: XCTestCase {
+    func testTriesJSONThenPlainUsage() {
+        XCTAssertEqual(GrokUsageCommand.attempts.first, ["usage", "--json"])
+        XCTAssertEqual(GrokUsageCommand.attempts.last, ["usage"])
+    }
+
+    func testPlainUsageKeepsRealCLILines() {
+        let lines = GrokUsageCommand.displayLines(
+            fromPlainOutput: "Plan: Pro\nUsed: 42%\n",
+            stderr: ""
+        )
+        XCTAssertEqual(lines, ["Plan: Pro", "Used: 42%"])
     }
 }
 

@@ -41,6 +41,20 @@ enum AccessibilityBridge {
         )
     }
 
+    static func isOriginalFieldStillFocused(_ snapshot: FocusedFieldSnapshot) -> Bool {
+        let current = snapshotFocusedField()
+        if let original = snapshot.element, let focused = current.element, CFEqual(original, focused) {
+            return current.isTextField
+        }
+        if let originalApp = snapshot.app,
+           let currentApp = current.app,
+           originalApp.processIdentifier == currentApp.processIdentifier,
+           current.isTextField {
+            return snapshot.element == nil
+        }
+        return false
+    }
+
     static func insert(_ text: String, into snapshot: FocusedFieldSnapshot) -> Bool {
         if let app = snapshot.app {
             app.activate()

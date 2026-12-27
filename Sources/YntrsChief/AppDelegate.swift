@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import YntrsChiefCore
 
 @main
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -22,7 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         NSApp.applicationIconImage = AppIcons.applicationIcon()
         setupStatusItem()
+        CLILocator.warmUp()
         pipeline = DictationPipeline(settings: settings, panel: panel)
+        pipeline?.prefetchUsage()
         hotKeyManager.onHotKey = { [weak self] in
             self?.pipeline?.handleHotKey()
         }
@@ -52,12 +55,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func setupStatusItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
             button.image = AppIcons.menuBarIcon()
             button.image?.isTemplate = true
-            button.imagePosition = .imageLeading
-            button.title = L10n.appName
+            button.imagePosition = .imageOnly
+            button.title = ""
             button.toolTip = L10n.appName
             button.setAccessibilityTitle(L10n.appName)
         }
