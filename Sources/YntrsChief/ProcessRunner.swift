@@ -60,7 +60,9 @@ enum ProcessRunner {
         }
 
         var environment = ProcessInfo.processInfo.environment
-        environment["PATH"] = CLILocator.combinedPATH()
+        let home = CLILocator.realHomeDirectory()
+        environment["HOME"] = home
+        environment["PATH"] = CLILocator.combinedPATH(home: home)
         extraEnvironment.forEach { environment[$0.key] = $0.value }
         process.environment = environment
 

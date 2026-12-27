@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        NSApp.applicationIconImage = AppIcons.applicationIcon()
         setupStatusItem()
         pipeline = DictationPipeline(settings: settings, panel: panel)
         hotKeyManager.onHotKey = { [weak self] in
@@ -53,17 +54,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
-            button.image = NSImage(systemSymbolName: "waveform.circle", accessibilityDescription: L10n.appName)
+            button.image = AppIcons.menuBarIcon()
             button.image?.isTemplate = true
+            button.imagePosition = .imageLeading
+            button.title = L10n.appName
             button.toolTip = L10n.appName
+            button.setAccessibilityTitle(L10n.appName)
         }
 
         let menu = NSMenu()
+        let nameItem = NSMenuItem(title: L10n.appName, action: nil, keyEquivalent: "")
+        nameItem.isEnabled = false
+        menu.addItem(nameItem)
+        menu.addItem(.separator())
         menu.addItem(withTitle: L10n.menuSettings, action: #selector(openSettings), keyEquivalent: ",")
         menu.addItem(withTitle: L10n.menuPermissions, action: #selector(openSettings), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: L10n.menuQuit, action: #selector(quit), keyEquivalent: "q")
-        menu.items.forEach { $0.target = self }
+        menu.items.forEach { item in
+            if item.action != nil {
+                item.target = self
+            }
+        }
         item.menu = menu
         statusItem = item
     }
@@ -73,7 +85,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let view = SettingsView(settings: settings)
             let hosting = NSHostingController(rootView: view)
             let window = NSWindow(contentViewController: hosting)
-            window.title = L10n.settingsTitle
+            window.title = L10n.appName
+            window.representedURL = Bundle.main.bundleURL
+            window.titleVisibility = .visible
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
             window.setContentSize(NSSize(width: 580, height: 680))
             window.center()
@@ -86,5 +100,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func quit() {
         NSApp.terminate(nil)
+    }
+}
+
+enum AppIcons {
+    static func applicationIcon() -> NSImage? {
+        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns") {
+            return NSImage(contentsOf: url)
+        }
+        return NSImage(named: "AppIcon")
+    }
+
+    static func menuBarIcon() -> NSImage {
+        let retinaURL = Bundle.main.url(forResource: "MenuBarIcon@2x", withExtension: "png")
+        let standardURL = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "png")
+        if let url = retinaURL ?? standardURL, let image = NSImage(contentsOf: url) {
+            image.size = NSSize(width: 18, height: 18)
+            image.isTemplate = true
+            return image
+        }
+        let fallback = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
+            NSColor.black.setFill()
+            let heights: [CGFloat] = [6, 11, 16, 11, 6]
+            for (index, height) in heights.enumerated() {
+                let x = 1.5 + CGFloat(index) * 3.2
+                let y = (rect.height - height) / 2
+                NSBezierPath(roundedRect: NSRect(x: x, y: y, width: 2.2, height: height), xRadius: 1, yRadius: 1).fill()
+            }
+            return true
+        }
+        fallback.isTemplate = true
+        return fallback
     }
 }

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public enum CLILocator {
@@ -12,13 +13,28 @@ public enum CLILocator {
         "ggml-tiny.bin"
     ]
 
-    public static func extraSearchPaths(home: String = NSHomeDirectory()) -> [String] {
+    /// Real account home directory, even when a Finder-launched app has a stripped environment.
+    public static func realHomeDirectory() -> String {
+        if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
+            let path = String(cString: dir)
+            if !path.isEmpty { return path }
+        }
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        if !home.isEmpty { return home }
+        return NSHomeDirectory()
+    }
+
+    public static func grokHomeBinary(home: String = realHomeDirectory()) -> String {
+        (home as NSString).appendingPathComponent(".grok/bin/grok")
+    }
+
+    public static func extraSearchPaths(home: String = realHomeDirectory()) -> [String] {
         [
+            home + "/.grok/bin",
             "/opt/homebrew/bin",
             "/usr/local/bin",
             "/usr/bin",
             "/bin",
-            home + "/.grok/bin",
             home + "/.local/bin",
             home + "/bin",
             home + "/.cargo/bin",
@@ -28,7 +44,7 @@ public enum CLILocator {
         ]
     }
 
-    public static func whisperModelSearchDirectories(home: String = NSHomeDirectory()) -> [String] {
+    public static func whisperModelSearchDirectories(home: String = realHomeDirectory()) -> [String] {
         [
             home + "/whisper",
             home + "/whisper/models",
@@ -46,18 +62,35 @@ public enum CLILocator {
         ]
     }
 
+    public static func resolveGrok(configuredPath: String, home: String = realHomeDirectory()) -> String? {
+        let configured = configuredPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !configured.isEmpty {
+            let expanded = expandHome(configured, home: home)
+            if isRunnable(expanded) { return expanded }
+        }
+
+        let explicit = grokHomeBinary(home: home)
+        if isRunnable(explicit) { return explicit }
+
+        return resolve(
+            configuredPath: "",
+            commandNames: ["grok"],
+            home: home
+        )
+    }
+
     public static func resolve(
         configuredPath: String,
         commandNames: [String],
-        home: String = NSHomeDirectory(),
+        home: String = realHomeDirectory(),
         environmentPATH: String? = ProcessInfo.processInfo.environment["PATH"],
         loginShellPATH: String? = LoginShellEnvironment.path,
         consultLoginShell: Bool = true
     ) -> String? {
         let configured = configuredPath.trimmingCharacters(in: .whitespacesAndNewlines)
         if !configured.isEmpty {
-            let expanded = (configured as NSString).expandingTildeInPath
-            if FileManager.default.isExecutableFile(atPath: expanded) {
+            let expanded = expandHome(configured, home: home)
+            if isRunnable(expanded) {
                 return expanded
             }
         }
@@ -72,7 +105,7 @@ public enum CLILocator {
 
     public static func findOnPath(
         commandNames: [String],
-        home: String = NSHomeDirectory(),
+        home: String = realHomeDirectory(),
         environmentPATH: String? = ProcessInfo.processInfo.environment["PATH"],
         loginShellPATH: String? = LoginShellEnvironment.path,
         consultLoginShell: Bool = true
@@ -91,7 +124,7 @@ public enum CLILocator {
             seen.insert(directory)
             for name in commandNames {
                 let candidate = (directory as NSString).appendingPathComponent(name)
-                if FileManager.default.isExecutableFile(atPath: candidate) {
+                if isRunnable(candidate) {
                     return candidate
                 }
             }
@@ -109,11 +142,11 @@ public enum CLILocator {
 
     public static func resolveWhisperModel(
         configuredPath: String,
-        home: String = NSHomeDirectory()
+        home: String = realHomeDirectory()
     ) -> String? {
         let configured = configuredPath.trimmingCharacters(in: .whitespacesAndNewlines)
         if !configured.isEmpty {
-            let expanded = (configured as NSString).expandingTildeInPath
+            let expanded = expandHome(configured, home: home)
             var isDirectory: ObjCBool = false
             if FileManager.default.fileExists(atPath: expanded, isDirectory: &isDirectory) {
                 if isDirectory.boolValue {
@@ -125,7 +158,7 @@ public enum CLILocator {
         return findWhisperModel(home: home)
     }
 
-    public static func findWhisperModel(home: String = NSHomeDirectory()) -> String? {
+    public static func findWhisperModel(home: String = realHomeDirectory()) -> String? {
         let directories = whisperModelSearchDirectories(home: home)
         for name in preferredWhisperModelNames {
             for directory in directories {
@@ -152,7 +185,7 @@ public enum CLILocator {
     }
 
     public static func combinedPATH(
-        home: String = NSHomeDirectory(),
+        home: String = realHomeDirectory(),
         environmentPATH: String? = ProcessInfo.processInfo.environment["PATH"],
         loginShellPATH: String? = LoginShellEnvironment.path
     ) -> String {
@@ -170,6 +203,23 @@ public enum CLILocator {
             unique.append(part)
         }
         return unique.joined(separator: ":")
+    }
+
+    public static func isRunnable(_ path: String) -> Bool {
+        let expanded = (path as NSString).expandingTildeInPath
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: expanded, isDirectory: &isDirectory), !isDirectory.boolValue else {
+            return false
+        }
+        return FileManager.default.isExecutableFile(atPath: expanded) || access(expanded, X_OK) == 0
+    }
+
+    private static func expandHome(_ path: String, home: String) -> String {
+        if path == "~" { return home }
+        if path.hasPrefix("~/") {
+            return (home as NSString).appendingPathComponent(String(path.dropFirst(2)))
+        }
+        return (path as NSString).expandingTildeInPath
     }
 
     private static func firstModel(in directory: String) -> String? {
@@ -237,7 +287,7 @@ public enum LoginShellEnvironment {
     private static func captureCommand(_ name: String) -> String? {
         guard let output = runLoginShell("command -v \(name)") else { return nil }
         let path = output.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard path.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: path) else {
+        guard path.hasPrefix("/"), CLILocator.isRunnable(path) else {
             return nil
         }
         return path
@@ -251,6 +301,9 @@ public enum LoginShellEnvironment {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: shell)
         process.arguments = ["-lc", command]
+        var environment = ProcessInfo.processInfo.environment
+        environment["HOME"] = CLILocator.realHomeDirectory()
+        process.environment = environment
         let stdout = Pipe()
         process.standardOutput = stdout
         process.standardError = FileHandle.nullDevice

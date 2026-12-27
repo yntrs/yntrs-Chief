@@ -48,6 +48,22 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
         return url
     }
 
+    func currentLevel() -> Float {
+        guard let recorder, recorder.isRecording else { return 0 }
+        recorder.updateMeters()
+        let power = recorder.averagePower(forChannel: 0)
+        let minDb: Float = -50
+        if power < minDb { return 0 }
+        if power >= 0 { return 1 }
+        return (power - minDb) / -minDb
+    }
+
+    func averagePower() -> Float {
+        guard let recorder, recorder.isRecording else { return -160 }
+        recorder.updateMeters()
+        return recorder.averagePower(forChannel: 0)
+    }
+
     func stop() throws -> URL {
         guard let recorder, let fileURL else {
             throw AudioRecorderError.notRecording

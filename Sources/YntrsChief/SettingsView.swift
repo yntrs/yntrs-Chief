@@ -14,6 +14,8 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                Text(L10n.appName)
+                    .font(.largeTitle.weight(.semibold))
                 shortcutSection
                 toolsSection
                 permissionsSection
@@ -31,6 +33,11 @@ struct SettingsView: View {
     private var shortcutSection: some View {
         GroupBox(L10n.shortcutSection) {
             VStack(alignment: .leading, spacing: 8) {
+                Picker("", selection: $settings.triggerIsSingleKey) {
+                    Text(L10n.triggerShortcut).tag(false)
+                    Text(L10n.triggerSingleKey).tag(true)
+                }
+                .pickerStyle(.segmented)
                 HStack {
                     Text(settings.shortcut.displayString)
                         .font(.title2.monospaced())
@@ -39,7 +46,10 @@ struct SettingsView: View {
                         capturingShortcut = true
                     }
                     .background(
-                        ShortcutCaptureView(isCapturing: $capturingShortcut) { shortcut in
+                        ShortcutCaptureView(
+                            isCapturing: $capturingShortcut,
+                            allowBareKey: settings.triggerIsSingleKey
+                        ) { shortcut in
                             settings.shortcut = shortcut
                             capturingShortcut = false
                         }
@@ -198,16 +208,19 @@ struct SettingsView: View {
 
 private struct ShortcutCaptureView: NSViewRepresentable {
     @Binding var isCapturing: Bool
+    var allowBareKey: Bool
     var onCapture: (HotKeyShortcut) -> Void
 
     func makeNSView(context: Context) -> CaptureNSView {
         let view = CaptureNSView()
         view.onCapture = onCapture
+        view.allowBareKey = allowBareKey
         return view
     }
 
     func updateNSView(_ nsView: CaptureNSView, context: Context) {
         nsView.onCapture = onCapture
+        nsView.allowBareKey = allowBareKey
         nsView.isCapturing = isCapturing
         if isCapturing {
             DispatchQueue.main.async {
@@ -218,6 +231,7 @@ private struct ShortcutCaptureView: NSViewRepresentable {
 
     final class CaptureNSView: NSView {
         var isCapturing = false
+        var allowBareKey = false
         var onCapture: ((HotKeyShortcut) -> Void)?
 
         override var acceptsFirstResponder: Bool { true }
@@ -231,7 +245,11 @@ private struct ShortcutCaptureView: NSViewRepresentable {
                 isCapturing = false
                 return
             }
-            if let shortcut = HotKeyShortcut.from(keyCode: event.keyCode, cocoaFlags: event.modifierFlags) {
+            if let shortcut = HotKeyShortcut.from(
+                keyCode: event.keyCode,
+                cocoaFlags: event.modifierFlags,
+                allowBareKey: allowBareKey
+            ) {
                 onCapture?(shortcut)
             }
         }

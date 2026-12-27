@@ -9,28 +9,47 @@ enum GrokClientError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingBinary: return L10n.panelNeedGrok
-        case .failed: return L10n.panelGrokFailed
+        case .failed(let message):
+            let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? L10n.panelGrokFailed : trimmed
         case .emptyReply: return L10n.panelGrokFailed
         }
     }
 }
 
+enum GrokUsageResult {
+    case usage(GrokUsage)
+    case failure(String)
+}
+
 enum GrokClient {
-    static func fetchUsage(settings: SettingsStore) async -> GrokUsage? {
-        guard let executable = settings.resolvedGrokPath() else { return nil }
+    static func fetchUsage(settings: SettingsStore) async -> GrokUsageResult {
+        guard let executable = settings.resolvedGrokPath() else {
+            return .failure("Δεν βρέθηκε το grok. Ελέγχθηκε το \(CLILocator.grokHomeBinary()).")
+        }
         do {
             let result = try await ProcessRunner.run(
                 executable: executable,
                 arguments: ["usage", "--json"],
-                extraEnvironment: ["GROK_DISABLE_AUTOUPDATER": "1"],
+                extraEnvironment: grokEnvironment(),
                 timeout: 20
             )
-            guard result.exitCode == 0 else { return nil }
+            if result.exitCode != 0 {
+                let detail = firstNonEmpty(result.stderr, result.stdout) ?? "Το grok usage --json απέτυχε (κωδικός \(result.exitCode))."
+                return .failure(detail)
+            }
             let payload = extractJSON(from: result.stdout) ?? result.stdout
-            guard let data = payload.data(using: .utf8) else { return nil }
-            return GrokUsageParser.parse(data: data)
+            guard let data = payload.data(using: .utf8),
+                  let usage = GrokUsageParser.parse(data: data) else {
+                let detail = firstNonEmpty(result.stdout, result.stderr) ?? "Το grok usage --json δεν επέστρεψε έγκυρο JSON."
+                return .failure(detail)
+            }
+            if usage.isOK {
+                return .usage(usage)
+            }
+            return .failure(firstNonEmpty(result.stdout, result.stderr) ?? "Το grok usage επέστρεψε κατάσταση \(usage.status).")
         } catch {
-            return nil
+            return .failure(error.localizedDescription)
         }
     }
 
@@ -65,7 +84,7 @@ enum GrokClient {
             executable: executable,
             arguments: strictArgs,
             currentDirectory: workDir.path,
-            extraEnvironment: ["GROK_DISABLE_AUTOUPDATER": "1"],
+            extraEnvironment: grokEnvironment(),
             timeout: 120
         )
 
@@ -79,13 +98,13 @@ enum GrokClient {
                 executable: executable,
                 arguments: fallbackArgs,
                 currentDirectory: workDir.path,
-                extraEnvironment: ["GROK_DISABLE_AUTOUPDATER": "1"],
+                extraEnvironment: grokEnvironment(),
                 timeout: 120
             )
         }
 
         guard result.exitCode == 0 else {
-            throw GrokClientError.failed(result.stderr)
+            throw GrokClientError.failed(firstNonEmpty(result.stderr, result.stdout) ?? L10n.panelGrokFailed)
         }
         guard let reply = GrokOutputParser.replyText(from: result.stdout) else {
             throw GrokClientError.emptyReply
@@ -93,11 +112,28 @@ enum GrokClient {
         return reply
     }
 
+    private static func grokEnvironment() -> [String: String] {
+        let home = CLILocator.realHomeDirectory()
+        return [
+            "GROK_DISABLE_AUTOUPDATER": "1",
+            "HOME": home,
+            "GROK_HOME": (home as NSString).appendingPathComponent(".grok")
+        ]
+    }
+
     private static func extractJSON(from stdout: String) -> String? {
         let trimmed = stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.hasPrefix("{") { return trimmed }
         if let start = trimmed.firstIndex(of: "{"), let end = trimmed.lastIndex(of: "}") {
             return String(trimmed[start...end])
+        }
+        return nil
+    }
+
+    private static func firstNonEmpty(_ values: String...) -> String? {
+        for value in values {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
         }
         return nil
     }

@@ -8,6 +8,8 @@
 	<string>yntrs Chief</string>
 	<key>CFBundleExecutable</key>
 	<string>YntrsChief</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.yntrs.chief</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -17,9 +19,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.1</string>
+	<string>0.1.2</string>
 	<key>CFBundleVersion</key>
-	<string>2</string>
+	<string>3</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
@@ -27,7 +29,7 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Το yntrs Chief χρειάζεται το μικρόφωνο για να καταγράψει την οδηγία σας. Η μεταγραφή γίνεται τοπικά με Whisper.</string>
+	<string>Το yntrs Chief χρειάζεται το μικρόφωνο για να καταγράψει το αίτημά σας. Η μεταγραφή γίνεται τοπικά με Whisper.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Yorgos</string>
 </dict>

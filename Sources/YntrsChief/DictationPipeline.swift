@@ -18,20 +18,16 @@ final class DictationPipeline {
     private var audioURL: URL?
     private var workTask: Task<Void, Never>?
     private var usageTask: Task<Void, Never>?
+    private var meterTimer: Timer?
+    private var globalKeyMonitor: Any?
+    private var localKeyMonitor: Any?
+    private var heardSpeech = false
+    private var lastSpeechAt = Date()
+    private var recordingStartedAt = Date()
 
     init(settings: SettingsStore, panel: ListeningPanelController) {
         self.settings = settings
         self.panel = panel
-        panel.onStop = { [weak self] in
-            Task { @MainActor in
-                self?.stopListening()
-            }
-        }
-        panel.onCancel = { [weak self] in
-            Task { @MainActor in
-                self?.cancel()
-            }
-        }
     }
 
     func handleHotKey() {
@@ -39,13 +35,15 @@ final class DictationPipeline {
         case .idle:
             startListening()
         case .listening:
-            stopListening()
+            finishAndSend()
         case .working:
             break
         }
     }
 
     func cancel() {
+        stopMeters()
+        stopKeyMonitor()
         workTask?.cancel()
         usageTask?.cancel()
         workTask = nil
@@ -96,44 +94,48 @@ final class DictationPipeline {
         }
 
         phase = .listening
-        panel.show()
+        heardSpeech = false
+        lastSpeechAt = Date()
+        recordingStartedAt = Date()
+        panel.showListening()
+        startMeters()
+        startKeyMonitor()
+
         usageTask = Task { @MainActor in
-            let usage = await GrokClient.fetchUsage(settings: settings)
+            let result = await GrokClient.fetchUsage(settings: settings)
             guard !Task.isCancelled else { return }
-            if let usage, usage.isOK {
+            switch result {
+            case .usage(let usage):
                 self.panel.updateUsage(GrokUsageParser.displayLines(for: usage))
-            } else if self.settings.resolvedGrokPath() == nil {
-                self.panel.updateUsage([L10n.panelNeedGrok])
-            } else {
-                self.panel.updateUsage([L10n.panelUsageUnavailable])
+            case .failure(let message):
+                self.panel.updateUsage([message])
             }
         }
     }
 
-    private func stopListening() {
+    private func finishAndSend() {
         guard phase == .listening else { return }
+        stopMeters()
+        stopKeyMonitor()
         phase = .working
-        panel.update(status: L10n.panelTranscribing, showsStop: false)
+        panel.update(status: L10n.panelWorking, listening: false)
 
         let recorded: URL
         do {
             recorded = try recorder.stop()
         } catch {
-            fail(error.localizedDescription)
+            fail(L10n.panelNeedMic)
             return
         }
         audioURL = recorded
         let field = snapshot
 
         workTask = Task { @MainActor in
-            defer {
-                try? FileManager.default.removeItem(at: recorded)
-            }
+            defer { try? FileManager.default.removeItem(at: recorded) }
             do {
                 let transcript = try await WhisperTranscriber.transcribe(audioURL: recorded, settings: settings)
                 guard !Task.isCancelled else { return }
 
-                self.panel.update(status: L10n.panelAsking)
                 let reply = try await GrokClient.composeReply(
                     transcript: transcript,
                     fieldText: field?.text,
@@ -141,11 +143,13 @@ final class DictationPipeline {
                 )
                 guard !Task.isCancelled else { return }
 
-                self.panel.update(status: L10n.panelInserting)
-                let inserted = AccessibilityBridge.insert(reply, into: field ?? FocusedFieldSnapshot(app: nil, element: nil, text: nil, isTextField: false))
+                let inserted = AccessibilityBridge.insert(
+                    reply,
+                    into: field ?? FocusedFieldSnapshot(app: nil, element: nil, text: nil, isTextField: false)
+                )
                 if inserted {
                     self.panel.update(status: L10n.panelDone)
-                    try? await Task.sleep(nanoseconds: 900_000_000)
+                    try? await Task.sleep(nanoseconds: 800_000_000)
                     self.finishIdle()
                 } else {
                     self.fail(L10n.panelInsertFailed)
@@ -153,15 +157,85 @@ final class DictationPipeline {
             } catch is CancellationError {
                 self.finishIdle()
             } catch {
-                // Never paste the transcript if Grok or an earlier step fails.
-                self.fail(error.localizedDescription)
+                self.fail(Self.safeErrorMessage(error))
             }
         }
     }
 
+    private func startMeters() {
+        stopMeters()
+        meterTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.tickMeter()
+            }
+        }
+    }
+
+    private func tickMeter() {
+        guard phase == .listening else { return }
+        let level = recorder.currentLevel()
+        panel.pushLevel(level)
+
+        let power = recorder.averagePower()
+        let now = Date()
+        if power > -32 {
+            heardSpeech = true
+            lastSpeechAt = now
+        }
+
+        if heardSpeech, now.timeIntervalSince(lastSpeechAt) >= 1.15 {
+            finishAndSend()
+            return
+        }
+        if now.timeIntervalSince(recordingStartedAt) >= 45 {
+            finishAndSend()
+        }
+    }
+
+    private func stopMeters() {
+        meterTimer?.invalidate()
+        meterTimer = nil
+    }
+
+    private func startKeyMonitor() {
+        stopKeyMonitor()
+        globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            Task { @MainActor in
+                self?.handleListeningKey(event)
+            }
+        }
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.handleListeningKey(event)
+            if event.keyCode == 36 || event.keyCode == 76 || event.keyCode == 53 {
+                return nil
+            }
+            return event
+        }
+    }
+
+    private func handleListeningKey(_ event: NSEvent) {
+        guard phase == .listening else { return }
+        if event.keyCode == 53 {
+            cancel()
+        } else if event.keyCode == 36 || event.keyCode == 76 {
+            finishAndSend()
+        }
+    }
+
+    private func stopKeyMonitor() {
+        if let globalKeyMonitor {
+            NSEvent.removeMonitor(globalKeyMonitor)
+            self.globalKeyMonitor = nil
+        }
+        if let localKeyMonitor {
+            NSEvent.removeMonitor(localKeyMonitor)
+            self.localKeyMonitor = nil
+        }
+    }
+
     private func showTransientError(_ message: String) {
-        panel.show()
-        panel.update(status: message, isError: true, showsStop: false)
+        panel.showListening()
+        panel.update(status: message, isError: true, listening: false)
         panel.updateUsage([])
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -172,14 +246,16 @@ final class DictationPipeline {
     }
 
     private func fail(_ message: String) {
-        panel.update(status: message, isError: true, showsStop: false)
+        panel.update(status: message, isError: true, listening: false)
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 2_400_000_000)
+            try? await Task.sleep(nanoseconds: 2_800_000_000)
             self.finishIdle()
         }
     }
 
     private func finishIdle() {
+        stopMeters()
+        stopKeyMonitor()
         usageTask?.cancel()
         workTask = nil
         usageTask = nil
@@ -187,5 +263,16 @@ final class DictationPipeline {
         audioURL = nil
         phase = .idle
         panel.hide()
+    }
+
+    /// Never surface Whisper stdout/transcript text on the panel.
+    private static func safeErrorMessage(_ error: Error) -> String {
+        if let whisper = error as? WhisperTranscriberError {
+            return whisper.errorDescription ?? L10n.panelNeedWhisper
+        }
+        if let grok = error as? GrokClientError {
+            return grok.errorDescription ?? L10n.panelGrokFailed
+        }
+        return error.localizedDescription
     }
 }

@@ -62,10 +62,11 @@ final class PromptBuilderTests: XCTestCase {
             fieldText: "Πότε έρχεσαι;"
         )
         XCTAssertTrue(prompt.contains("Επίστρεψε ΜΟΝΟ το κείμενο"))
-        XCTAssertTrue(prompt.contains("Μην αντιγράψεις αυτά που ειπώθηκαν"))
+        XCTAssertTrue(prompt.contains("Ακολούθησε ακριβώς το προφορικό αίτημα"))
+        XCTAssertTrue(prompt.contains("μετάφραση"))
         XCTAssertTrue(prompt.contains("Πότε έρχεσαι;"))
         XCTAssertTrue(prompt.contains("γράψε του ότι θα αργήσω"))
-        XCTAssertTrue(prompt.contains("Ελληνικά"))
+        XCTAssertFalse(prompt.contains("Μην αντιγράψεις αυτά που ειπώθηκαν"))
     }
 }
 
@@ -80,6 +81,8 @@ final class WhisperCommandTests: XCTestCase {
         )
         XCTAssertEqual(invocation.arguments.contains("-l"), true)
         XCTAssertEqual(invocation.arguments[invocation.arguments.firstIndex(of: "-l")! + 1], "el")
+        XCTAssertFalse(invocation.arguments.contains("-tr"))
+        XCTAssertFalse(invocation.arguments.contains("--translate"))
         XCTAssertEqual(invocation.outputTextFile, "/tmp/out/whisper-out.txt")
     }
 
@@ -93,6 +96,8 @@ final class WhisperCommandTests: XCTestCase {
         )
         XCTAssertTrue(invocation.arguments.contains("--language"))
         XCTAssertEqual(invocation.arguments[invocation.arguments.firstIndex(of: "--language")! + 1], "el")
+        XCTAssertTrue(invocation.arguments.contains("transcribe"))
+        XCTAssertFalse(invocation.arguments.contains("translate"))
         XCTAssertEqual(invocation.outputTextFile, "/tmp/out/clip.txt")
     }
 
@@ -153,6 +158,19 @@ final class CLILocatorTests: XCTestCase {
             CLILocator.resolveWhisperModel(configuredPath: "", home: home.path),
             whisperDir.appendingPathComponent("ggml-large-v3.bin").path
         )
+    }
+
+    func testAlwaysLooksInDotGrokBin() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("yntrs-grok-home-\(UUID().uuidString)")
+        let grokBin = home.appendingPathComponent(".grok/bin")
+        try FileManager.default.createDirectory(at: grokBin, withIntermediateDirectories: true)
+        let grok = grokBin.appendingPathComponent("grok")
+        try makeExecutable(grok)
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        XCTAssertEqual(CLILocator.grokHomeBinary(home: home.path), grok.path)
+        XCTAssertEqual(CLILocator.resolveGrok(configuredPath: "", home: home.path), grok.path)
+        XCTAssertFalse(CLILocator.realHomeDirectory().isEmpty)
     }
 
     private func makeExecutable(_ url: URL) throws {

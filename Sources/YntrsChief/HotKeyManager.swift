@@ -1,3 +1,4 @@
+import AppKit
 import Carbon
 import Foundation
 
@@ -6,7 +7,10 @@ final class HotKeyManager {
 
     private var hotKeyRef: EventHotKeyRef?
     private var handlerRef: EventHandlerRef?
-    private let hotKeyID = EventHotKeyID(signature: OSType(0x594E5452), id: 1) // 'YNTR'
+    private var eventTap: CFMachPort?
+    private var runLoopSource: CFRunLoopSource?
+    private var bareKeyCode: UInt32?
+    private let hotKeyID = EventHotKeyID(signature: OSType(0x594E5452), id: 1)
 
     init() {
         var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -49,6 +53,11 @@ final class HotKeyManager {
 
     func register(_ shortcut: HotKeyShortcut) {
         unregister()
+        if shortcut.carbonModifiers == 0 {
+            registerBareKey(shortcut.keyCode)
+            return
+        }
+
         var ref: EventHotKeyRef?
         let status = RegisterEventHotKey(
             shortcut.keyCode,
@@ -68,5 +77,56 @@ final class HotKeyManager {
             UnregisterEventHotKey(hotKeyRef)
             self.hotKeyRef = nil
         }
+        if let runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+            self.runLoopSource = nil
+        }
+        if let eventTap {
+            CGEvent.tapEnable(tap: eventTap, enable: false)
+            self.eventTap = nil
+        }
+        bareKeyCode = nil
+    }
+
+    private func registerBareKey(_ keyCode: UInt32) {
+        bareKeyCode = keyCode
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+        let userData = Unmanaged.passUnretained(self).toOpaque()
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: mask,
+            callback: { _, type, event, userData -> Unmanaged<CGEvent>? in
+                guard let userData else { return Unmanaged.passUnretained(event) }
+                let manager = Unmanaged<HotKeyManager>.fromOpaque(userData).takeUnretainedValue()
+                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                    if let tap = manager.eventTap {
+                        CGEvent.tapEnable(tap: tap, enable: true)
+                    }
+                    return Unmanaged.passUnretained(event)
+                }
+                let code = UInt32(event.getIntegerValueField(.keyboardEventKeycode))
+                let flags = event.flags
+                let blocked: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
+                if code == manager.bareKeyCode && flags.intersection(blocked).isEmpty {
+                    DispatchQueue.main.async {
+                        manager.onHotKey?()
+                    }
+                    return nil
+                }
+                return Unmanaged.passUnretained(event)
+            },
+            userInfo: userData
+        ) else {
+            return
+        }
+
+        eventTap = tap
+        runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        if let runLoopSource {
+            CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        }
+        CGEvent.tapEnable(tap: tap, enable: true)
     }
 }

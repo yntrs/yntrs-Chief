@@ -23,13 +23,14 @@ struct HotKeyShortcut: Equatable, Codable {
         return parts.joined()
     }
 
-    static func from(keyCode: UInt16, cocoaFlags: NSEvent.ModifierFlags) -> HotKeyShortcut? {
+    static func from(keyCode: UInt16, cocoaFlags: NSEvent.ModifierFlags, allowBareKey: Bool) -> HotKeyShortcut? {
         var carbon: UInt32 = 0
         if cocoaFlags.contains(.control) { carbon |= UInt32(controlKey) }
         if cocoaFlags.contains(.option) { carbon |= UInt32(optionKey) }
         if cocoaFlags.contains(.shift) { carbon |= UInt32(shiftKey) }
         if cocoaFlags.contains(.command) { carbon |= UInt32(cmdKey) }
-        if carbon == 0 { return nil }
+        if carbon == 0 && !allowBareKey { return nil }
+        if keyCode == 53 { return nil } // Esc reserved for cancel
         return HotKeyShortcut(keyCode: UInt32(keyCode), carbonModifiers: carbon)
     }
 
@@ -87,6 +88,12 @@ final class SettingsStore: ObservableObject {
     @Published var shortcut: HotKeyShortcut {
         didSet { saveShortcut() }
     }
+    @Published var triggerIsSingleKey: Bool {
+        didSet {
+            UserDefaults.standard.set(triggerIsSingleKey, forKey: Keys.triggerIsSingleKey)
+            NotificationCenter.default.post(name: .shortcutDidChange, object: nil)
+        }
+    }
     @Published var grokPath: String {
         didSet { UserDefaults.standard.set(grokPath, forKey: Keys.grokPath) }
     }
@@ -102,6 +109,7 @@ final class SettingsStore: ObservableObject {
 
     private enum Keys {
         static let shortcut = "shortcut"
+        static let triggerIsSingleKey = "triggerIsSingleKey"
         static let grokPath = "grokPath"
         static let whisperPath = "whisperPath"
         static let whisperModelPath = "whisperModelPath"
@@ -115,6 +123,7 @@ final class SettingsStore: ObservableObject {
         } else {
             shortcut = .default
         }
+        triggerIsSingleKey = UserDefaults.standard.bool(forKey: Keys.triggerIsSingleKey)
         grokPath = UserDefaults.standard.string(forKey: Keys.grokPath) ?? ""
         whisperPath = UserDefaults.standard.string(forKey: Keys.whisperPath) ?? ""
         whisperModelPath = UserDefaults.standard.string(forKey: Keys.whisperModelPath) ?? ""
@@ -140,7 +149,7 @@ final class SettingsStore: ObservableObject {
 
 extension SettingsStore {
     func resolvedGrokPath() -> String? {
-        CLILocator.resolve(configuredPath: grokPath, commandNames: ["grok"])
+        CLILocator.resolveGrok(configuredPath: grokPath)
     }
 
     func resolvedWhisperPath() -> String? {

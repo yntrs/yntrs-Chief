@@ -3,59 +3,36 @@ import SwiftUI
 
 final class ListeningPanelModel: ObservableObject {
     @Published var status: String = L10n.panelListening
+    @Published var hint: String = L10n.panelHint
     @Published var usageLines: [String] = [L10n.panelUsageLoading]
-    @Published var showsStop: Bool = true
+    @Published var levels: [CGFloat] = Array(repeating: 0.08, count: 24)
     @Published var isError: Bool = false
+    @Published var isListening: Bool = true
 }
 
 final class ListeningPanelController {
     private var panel: NSPanel?
     let model = ListeningPanelModel()
-    var onStop: (() -> Void)?
-    var onCancel: (() -> Void)?
 
-    func show() {
+    func showListening() {
         model.status = L10n.panelListening
+        model.hint = L10n.panelHint
         model.usageLines = [L10n.panelUsageLoading]
-        model.showsStop = true
+        model.levels = Array(repeating: 0.08, count: 24)
         model.isError = false
-
-        if panel == nil {
-            let panel = NSPanel(
-                contentRect: NSRect(x: 0, y: 0, width: 320, height: 168),
-                styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
-                backing: .buffered,
-                defer: false
-            )
-            panel.titleVisibility = .hidden
-            panel.titlebarAppearsTransparent = true
-            panel.isFloatingPanel = true
-            panel.level = .statusBar
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-            panel.isMovableByWindowBackground = true
-            panel.hidesOnDeactivate = false
-            panel.becomesKeyOnlyIfNeeded = true
-            panel.backgroundColor = .clear
-            panel.isOpaque = false
-            panel.hasShadow = true
-
-            let root = ListeningPanelView(
-                model: model,
-                onStop: { [weak self] in self?.onStop?() },
-                onCancel: { [weak self] in self?.onCancel?() }
-            )
-            panel.contentView = NSHostingView(rootView: root)
-            self.panel = panel
-        }
-
+        model.isListening = true
+        ensurePanel()
         positionPanel()
         panel?.orderFrontRegardless()
     }
 
-    func update(status: String, isError: Bool = false, showsStop: Bool = false) {
+    func update(status: String, isError: Bool = false, listening: Bool = false) {
         model.status = status
         model.isError = isError
-        model.showsStop = showsStop
+        model.isListening = listening
+        if !listening {
+            model.hint = ""
+        }
         panel?.orderFrontRegardless()
     }
 
@@ -63,66 +40,110 @@ final class ListeningPanelController {
         model.usageLines = lines
     }
 
+    func pushLevel(_ level: Float) {
+        var next = model.levels
+        next.removeFirst()
+        next.append(CGFloat(max(0.08, min(1, level))))
+        model.levels = next
+    }
+
     func hide() {
         panel?.orderOut(nil)
+    }
+
+    private func ensurePanel() {
+        if panel != nil { return }
+        let panel = KeyablePanel(
+            contentRect: NSRect(x: 0, y: 0, width: 340, height: 196),
+            styleMask: [.nonactivatingPanel, .fullSizeContentView, .borderless],
+            backing: .buffered,
+            defer: false
+        )
+        panel.isFloatingPanel = true
+        panel.level = .statusBar
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        panel.isMovableByWindowBackground = true
+        panel.hidesOnDeactivate = false
+        panel.becomesKeyOnlyIfNeeded = false
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = true
+        panel.contentView = NSHostingView(rootView: ListeningPanelView(model: model))
+        self.panel = panel
     }
 
     private func positionPanel() {
         guard let panel, let screen = NSScreen.main else { return }
         let frame = screen.visibleFrame
         let size = panel.frame.size
-        let origin = NSPoint(
-            x: frame.midX - size.width / 2,
-            y: frame.minY + 80
-        )
-        panel.setFrameOrigin(origin)
+        panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: frame.minY + 88))
     }
+}
+
+private final class KeyablePanel: NSPanel {
+    override var canBecomeKey: Bool { true }
 }
 
 private struct ListeningPanelView: View {
     @ObservedObject var model: ListeningPanelModel
-    var onStop: () -> Void
-    var onCancel: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.appName)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
             HStack(spacing: 8) {
                 Circle()
-                    .fill(model.isError ? Color.red : Color.red.opacity(0.9))
-                    .frame(width: 10, height: 10)
+                    .fill(model.isError ? Color.red : (model.isListening ? Color.red : Color.accentColor))
+                    .frame(width: 9, height: 9)
                 Text(model.status)
-                    .font(.headline)
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(model.isError ? Color.red : Color.primary)
+                    .lineLimit(3)
                 Spacer()
             }
 
-            if model.showsStop {
-                Text(L10n.panelStopHint)
+            WaveformView(levels: model.levels, active: model.isListening && !model.isError)
+                .frame(height: 54)
+
+            if !model.hint.isEmpty {
+                Text(model.hint)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-
-            Divider()
 
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(model.usageLines.enumerated()), id: \.offset) { _, line in
                     Text(line)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                }
-            }
-
-            HStack {
-                Spacer()
-                Button(L10n.panelCancel, action: onCancel)
-                if model.showsStop {
-                    Button(L10n.panelStop, action: onStop)
-                        .keyboardShortcut(.defaultAction)
+                        .lineLimit(2)
                 }
             }
         }
-        .padding(14)
-        .frame(width: 320, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(16)
+        .frame(width: 340, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+    }
+}
+
+private struct WaveformView: View {
+    var levels: [CGFloat]
+    var active: Bool
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 3) {
+            ForEach(Array(levels.enumerated()), id: \.offset) { _, level in
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(active ? Color.accentColor : Color.secondary.opacity(0.45))
+                    .frame(width: 8, height: max(6, 50 * level))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(.linear(duration: 0.05), value: levels)
     }
 }

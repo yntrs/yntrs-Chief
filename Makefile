@@ -10,7 +10,7 @@ app:
 	./scripts/build-app.sh release
 
 run: app
-	open dist/YntrsChief.app
+	open "dist/yntrs Chief.app"
 
 clean:
 	rm -rf .build dist

@@ -56,6 +56,7 @@ public enum WhisperCommand {
             let prefix = URL(fileURLWithPath: outputDirectory)
                 .appendingPathComponent("whisper-out")
                 .path
+            // Language locked to Greek. Do not pass -tr / --translate.
             let args = [
                 "-m", modelPath,
                 "-l", language,
