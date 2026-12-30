@@ -188,6 +188,95 @@ final class WhisperCommandTests: XCTestCase {
     }
 }
 
+final class GrokInvocationTests: XCTestCase {
+    func testStrictReplyStaysHeadlessAndDoesNotAskForApproval() {
+        let args = GrokInvocation.strictArguments(promptFile: "/tmp/prompt.txt", workDirectory: "/tmp/work")
+        XCTAssertTrue(args.contains("--prompt-file"))
+        XCTAssertTrue(args.contains("json"))
+        XCTAssertTrue(args.contains("--max-turns"))
+        XCTAssertTrue(args.contains("1"))
+        XCTAssertTrue(args.contains("dontAsk"))
+        XCTAssertTrue(args.contains(GrokInvocation.disallowedTools))
+        XCTAssertFalse(args.contains("--no-memory"))
+        XCTAssertEqual(GrokInvocation.timeout, 60)
+    }
+
+    func testCompatibleReplyStillRefusesToolsAndApproval() {
+        let args = GrokInvocation.compatibleArguments(promptFile: "/tmp/prompt.txt")
+        XCTAssertTrue(args.contains("--prompt-file"))
+        XCTAssertTrue(args.contains("--max-turns"))
+        XCTAssertTrue(args.contains("dontAsk"))
+        XCTAssertTrue(args.contains(GrokInvocation.disallowedTools))
+        XCTAssertFalse(args.contains("--effort"))
+    }
+
+    func testUnknownFlagDetection() {
+        XCTAssertTrue(GrokInvocation.looksLikeUnknownFlag("error: unexpected argument '--no-memory' found"))
+        XCTAssertFalse(GrokInvocation.looksLikeUnknownFlag("network error"))
+    }
+}
+
+final class ProcessRunnerTests: XCTestCase {
+    func testReadsOutputAfterExit() async throws {
+        let result = try await ProcessRunner.run(
+            executable: "/bin/echo",
+            arguments: ["έτοιμο"],
+            timeout: 2
+        )
+        XCTAssertEqual(result.exitCode, 0)
+        XCTAssertEqual(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines), "έτοιμο")
+    }
+
+    func testTimeoutStopsAStuckCommand() async throws {
+        let started = Date()
+        do {
+            _ = try await ProcessRunner.run(
+                executable: "/bin/sleep",
+                arguments: ["20"],
+                timeout: 0.4
+            )
+            XCTFail("sleep should time out")
+        } catch let error as ProcessRunnerError {
+            XCTAssertEqual(error, .timedOut)
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3)
+    }
+
+    func testDoesNotWaitForeverWhenAChildHoldsThePipe() async throws {
+        let started = Date()
+        let result = try await ProcessRunner.run(
+            executable: "/bin/sh",
+            arguments: ["-c", "sleep 8 & echo parent-done; exit 0"],
+            timeout: 4
+        )
+        XCTAssertEqual(result.exitCode, 0)
+        XCTAssertTrue(result.stdout.contains("parent-done"))
+        XCTAssertLessThan(Date().timeIntervalSince(started), 4)
+    }
+
+    func testCancelStopsAStuckCommand() async throws {
+        let started = Date()
+        let task = Task {
+            try await ProcessRunner.run(
+                executable: "/bin/sleep",
+                arguments: ["20"],
+                timeout: 15
+            )
+        }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("cancel should stop sleep")
+        } catch is CancellationError {
+            // Task cancellation can surface before the runner resumes.
+        } catch let error as ProcessRunnerError {
+            XCTAssertEqual(error, .cancelled)
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3)
+    }
+}
+
 final class GrokUsageCommandTests: XCTestCase {
     func testTriesJSONThenPlainUsage() {
         XCTAssertEqual(GrokUsageCommand.attempts.first, ["usage", "--json"])

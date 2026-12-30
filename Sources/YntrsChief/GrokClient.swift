@@ -5,6 +5,7 @@ enum GrokClientError: LocalizedError {
     case missingBinary
     case failed(String)
     case emptyReply
+    case timedOut
 
     var errorDescription: String? {
         switch self {
@@ -13,6 +14,7 @@ enum GrokClientError: LocalizedError {
             let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? L10n.panelGrokFailed : trimmed
         case .emptyReply: return L10n.panelGrokFailed
+        case .timedOut: return L10n.panelGrokTimeout
         }
     }
 }
@@ -40,41 +42,22 @@ enum GrokClient {
         let promptFile = workDir.appendingPathComponent("prompt.txt")
         try prompt.write(to: promptFile, atomically: true, encoding: .utf8)
 
-        let strictArgs = [
-            "--no-auto-update",
-            "--cwd", workDir.path,
-            "--prompt-file", promptFile.path,
-            "--output-format", "json",
-            "--max-turns", "1",
-            "--disable-web-search",
-            "--no-memory",
-            "--no-plan",
-            "--no-subagents",
-            "--effort", "low",
-            "--disallowed-tools", "run_terminal_cmd,read_file,grep,list_dir,search_replace,write,web_search,web_fetch,Agent"
-        ]
-
-        let fallbackArgs = [
-            "--no-auto-update",
-            "--prompt-file", promptFile.path,
-            "--output-format", "json"
-        ]
+        let strictArgs = GrokInvocation.strictArguments(promptFile: promptFile.path, workDirectory: workDir.path)
+        let fallbackArgs = GrokInvocation.compatibleArguments(promptFile: promptFile.path)
         let firstArgs = currentComposeStyle() == .compatible ? fallbackArgs : strictArgs
-        var result = try await ProcessRunner.run(
+        var result = try await runGrok(
             executable: executable,
             arguments: firstArgs,
-            currentDirectory: workDir.path,
-            extraEnvironment: grokEnvironment(),
-            timeout: 120
+            workDirectory: workDir.path
         )
 
-        if result.exitCode != 0, firstArgs != fallbackArgs {
-            result = try await ProcessRunner.run(
+        if result.exitCode != 0,
+           firstArgs != fallbackArgs,
+           GrokInvocation.looksLikeUnknownFlag(result.stderr + "\n" + result.stdout) {
+            result = try await runGrok(
                 executable: executable,
                 arguments: fallbackArgs,
-                currentDirectory: workDir.path,
-                extraEnvironment: grokEnvironment(),
-                timeout: 120
+                workDirectory: workDir.path
             )
             if result.exitCode == 0 {
                 setComposeStyle(.compatible)
@@ -90,6 +73,27 @@ enum GrokClient {
             throw GrokClientError.emptyReply
         }
         return reply
+    }
+
+    private static func runGrok(executable: String, arguments: [String], workDirectory: String) async throws -> ProcessResult {
+        do {
+            return try await ProcessRunner.run(
+                executable: executable,
+                arguments: arguments,
+                currentDirectory: workDirectory,
+                extraEnvironment: grokEnvironment(),
+                timeout: GrokInvocation.timeout
+            )
+        } catch let error as ProcessRunnerError {
+            switch error {
+            case .timedOut:
+                throw GrokClientError.timedOut
+            case .cancelled:
+                throw CancellationError()
+            case .launchFailed(let message):
+                throw GrokClientError.failed(message)
+            }
+        }
     }
 
     private static func currentComposeStyle() -> ComposeStyle {
@@ -108,6 +112,7 @@ enum GrokClient {
         let home = CLILocator.realHomeDirectory()
         return [
             "GROK_DISABLE_AUTOUPDATER": "1",
+            "GROK_MEMORY": "0",
             "HOME": home,
             "GROK_HOME": (home as NSString).appendingPathComponent(".grok")
         ]

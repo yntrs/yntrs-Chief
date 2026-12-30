@@ -21,6 +21,8 @@ final class DictationPipeline {
     private var meterTimer: Timer?
     private var globalKeyMonitor: Any?
     private var localKeyMonitor: Any?
+    private var escapeTap: CFMachPort?
+    private var escapeTapSource: CFRunLoopSource?
     private var heardSpeech = false
     private var lastSpeechAt = Date()
     private var recordingStartedAt = Date()
@@ -118,6 +120,7 @@ final class DictationPipeline {
 
         phase = .working
         panel.update(status: L10n.panelWorking, listening: false)
+        startKeyMonitor()
 
         let recorded: URL
         do {
@@ -148,6 +151,7 @@ final class DictationPipeline {
                 )
                 guard !Task.isCancelled else { return }
 
+                self.panel.update(status: L10n.panelWorking, listening: false)
                 let cleaned = reply.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !cleaned.isEmpty, !WhisperCommand.isSilenceHallucination(cleaned) else {
                     self.showNothingHeard()
@@ -163,10 +167,13 @@ final class DictationPipeline {
                     self.showCopyFallback(cleaned)
                 }
             } catch is CancellationError {
-                self.finishIdle()
+                if self.phase == .working {
+                    self.finishIdle()
+                }
             } catch let error as WhisperTranscriberError where error.isEmptyCapture {
                 self.showNothingHeard()
             } catch {
+                if Task.isCancelled || self.phase != .working { return }
                 self.fail(Self.safeErrorMessage(error))
             }
         }
@@ -259,6 +266,7 @@ final class DictationPipeline {
 
     private func startKeyMonitor() {
         stopKeyMonitor()
+        startEscapeTap()
         globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
             Task { @MainActor in
                 self?.handleKey(event)
@@ -287,6 +295,7 @@ final class DictationPipeline {
     }
 
     private func stopKeyMonitor() {
+        stopEscapeTap()
         if let globalKeyMonitor {
             NSEvent.removeMonitor(globalKeyMonitor)
             self.globalKeyMonitor = nil
@@ -294,6 +303,56 @@ final class DictationPipeline {
         if let localKeyMonitor {
             NSEvent.removeMonitor(localKeyMonitor)
             self.localKeyMonitor = nil
+        }
+    }
+
+    private func startEscapeTap() {
+        stopEscapeTap()
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+        let userData = Unmanaged.passUnretained(self).toOpaque()
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: mask,
+            callback: { _, type, event, userData -> Unmanaged<CGEvent>? in
+                guard let userData else { return Unmanaged.passUnretained(event) }
+                let pipeline = Unmanaged<DictationPipeline>.fromOpaque(userData).takeUnretainedValue()
+                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                    if let tap = pipeline.escapeTap {
+                        CGEvent.tapEnable(tap: tap, enable: true)
+                    }
+                    return Unmanaged.passUnretained(event)
+                }
+                let code = event.getIntegerValueField(.keyboardEventKeycode)
+                if code == 53 {
+                    DispatchQueue.main.async {
+                        pipeline.cancel()
+                    }
+                    return nil
+                }
+                return Unmanaged.passUnretained(event)
+            },
+            userInfo: userData
+        ) else {
+            return
+        }
+        escapeTap = tap
+        escapeTapSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        if let escapeTapSource {
+            CFRunLoopAddSource(CFRunLoopGetMain(), escapeTapSource, .commonModes)
+        }
+        CGEvent.tapEnable(tap: tap, enable: true)
+    }
+
+    private func stopEscapeTap() {
+        if let escapeTapSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), escapeTapSource, .commonModes)
+            self.escapeTapSource = nil
+        }
+        if let escapeTap {
+            CGEvent.tapEnable(tap: escapeTap, enable: false)
+            self.escapeTap = nil
         }
     }
 

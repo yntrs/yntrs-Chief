@@ -65,6 +65,7 @@ enum L10n {
     static let panelNeedGrok = "Δεν βρέθηκε το grok CLI."
     static let panelEmptyTranscript = "Δεν ακούστηκε ομιλία."
     static let panelGrokFailed = "Το Grok απέτυχε. Δεν επικολλήθηκε μεταγραφή."
+    static let panelGrokTimeout = "Το Grok δεν απάντησε."
     static let panelInsertFailed = "Δεν ήταν δυνατή η εισαγωγή στο πεδίο."
     static let panelCopy = "Αντιγραφή"
     static let panelCopied = "Αντιγράφηκε."
