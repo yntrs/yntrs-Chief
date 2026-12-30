@@ -4,12 +4,13 @@ import YntrsChiefCore
 
 struct SettingsView: View {
     @ObservedObject var settings: SettingsStore
-    @State private var capturingShortcut = false
+    @State private var capturingTrigger = false
     @State private var micState = Permissions.microphoneState()
     @State private var axTrusted = Permissions.accessibilityTrusted(prompt: false)
     @State private var detectedGrok = SettingsStore.shared.resolvedGrokPath()
     @State private var detectedWhisper = SettingsStore.shared.resolvedWhisperPath()
     @State private var detectedModel = SettingsStore.shared.resolvedWhisperModelPath()
+    @State private var loginError: String?
 
     var body: some View {
         ScrollView {
@@ -17,6 +18,7 @@ struct SettingsView: View {
                 Text(L10n.appName)
                     .font(.largeTitle.weight(.semibold))
                 shortcutSection
+                launchSection
                 toolsSection
                 permissionsSection
                 howToSection
@@ -28,57 +30,67 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshStatus()
         }
+        .onDisappear {
+            capturingTrigger = false
+            NotificationCenter.default.post(name: .triggerCaptureDidEnd, object: nil)
+        }
     }
 
     private var shortcutSection: some View {
         GroupBox(L10n.shortcutSection) {
             VStack(alignment: .leading, spacing: 8) {
-                Picker("", selection: $settings.triggerKind) {
-                    Text(L10n.triggerShortcut).tag(TriggerKind.shortcut)
-                    Text(L10n.triggerMouse).tag(TriggerKind.mouse)
+                HStack {
+                    Text(settings.trigger.displayString)
+                        .font(.title2.monospaced())
+                    Spacer()
+                    Button(capturingTrigger ? L10n.shortcutListening : L10n.shortcutChange) {
+                        capturingTrigger = true
+                        NotificationCenter.default.post(name: .triggerCaptureDidBegin, object: nil)
+                    }
                 }
-                .pickerStyle(.segmented)
+                Text(capturingTrigger ? L10n.triggerCaptureHelp : L10n.shortcutHelp)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(L10n.shortcutDefaultHint)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TriggerCaptureView(isCapturing: $capturingTrigger) { trigger in
+                    settings.trigger = trigger
+                    capturingTrigger = false
+                    NotificationCenter.default.post(name: .triggerCaptureDidEnd, object: nil)
+                } onCancel: {
+                    capturingTrigger = false
+                    NotificationCenter.default.post(name: .triggerCaptureDidEnd, object: nil)
+                }
+                .frame(width: 1, height: 1)
+            }
+            .padding(8)
+        }
+    }
 
-                if settings.triggerKind == .shortcut {
-                    HStack {
-                        Text(settings.shortcut.displayString)
-                            .font(.title2.monospaced())
-                        Spacer()
-                        Button(capturingShortcut ? L10n.shortcutListening : L10n.shortcutChange) {
-                            capturingShortcut = true
+    private var launchSection: some View {
+        GroupBox(L10n.launchSection) {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle(L10n.launchAtLogin, isOn: Binding(
+                    get: { settings.launchAtLogin },
+                    set: { newValue in
+                        do {
+                            try LoginItem.setEnabled(newValue)
+                            settings.launchAtLogin = LoginItem.isEnabled
+                            loginError = nil
+                        } catch {
+                            settings.launchAtLogin = LoginItem.isEnabled
+                            loginError = L10n.launchAtLoginFailed
                         }
-                        .background(
-                            ShortcutCaptureView(
-                                isCapturing: $capturingShortcut,
-                                allowBareKey: false
-                            ) { shortcut in
-                                settings.shortcut = shortcut
-                                capturingShortcut = false
-                            }
-                        )
                     }
-                    Text(L10n.shortcutHelp)
+                ))
+                Text(L10n.launchAtLoginHelp)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if let loginError {
+                    Text(loginError)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(L10n.shortcutDefaultHint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Picker(L10n.mouseButtonLabel, selection: $settings.mouseButton) {
-                        Text(L10n.mouseLeft).tag(0)
-                        Text(L10n.mouseRight).tag(1)
-                        Text(L10n.mouseMiddle).tag(2)
-                        Text(L10n.mouseBack).tag(3)
-                        Text(L10n.mouseForward).tag(4)
-                    }
-                    Picker(L10n.mouseClickLabel, selection: $settings.mouseClickCount) {
-                        Text(L10n.mouseSingle).tag(1)
-                        Text(L10n.mouseDouble).tag(2)
-                        Text(L10n.mouseTriple).tag(3)
-                    }
-                    Text(L10n.mouseHelp)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.red)
                 }
             }
             .padding(8)
@@ -206,6 +218,7 @@ struct SettingsView: View {
         detectedGrok = settings.resolvedGrokPath()
         detectedWhisper = settings.resolvedWhisperPath()
         detectedModel = settings.resolvedWhisperModelPath()
+        settings.launchAtLogin = LoginItem.isEnabled
     }
 
     private func refreshPermissions() {
@@ -225,22 +238,22 @@ struct SettingsView: View {
     }
 }
 
-private struct ShortcutCaptureView: NSViewRepresentable {
+private struct TriggerCaptureView: NSViewRepresentable {
     @Binding var isCapturing: Bool
-    var allowBareKey: Bool
-    var onCapture: (HotKeyShortcut) -> Void
+    var onCapture: (CapturedTrigger) -> Void
+    var onCancel: () -> Void
 
     func makeNSView(context: Context) -> CaptureNSView {
         let view = CaptureNSView()
         view.onCapture = onCapture
-        view.allowBareKey = allowBareKey
+        view.onCancel = onCancel
         return view
     }
 
     func updateNSView(_ nsView: CaptureNSView, context: Context) {
         nsView.onCapture = onCapture
-        nsView.allowBareKey = allowBareKey
-        nsView.isCapturing = isCapturing
+        nsView.onCancel = onCancel
+        nsView.setCapturing(isCapturing)
         if isCapturing {
             DispatchQueue.main.async {
                 nsView.window?.makeFirstResponder(nsView)
@@ -249,27 +262,91 @@ private struct ShortcutCaptureView: NSViewRepresentable {
     }
 
     final class CaptureNSView: NSView {
-        var isCapturing = false
-        var allowBareKey = false
-        var onCapture: ((HotKeyShortcut) -> Void)?
+        var onCapture: ((CapturedTrigger) -> Void)?
+        var onCancel: (() -> Void)?
+        private var capturing = false
+        private var localMonitor: Any?
+        private var pendingButton: Int?
+        private var pendingClicks = 1
+        private var clickTimer: Timer?
 
         override var acceptsFirstResponder: Bool { true }
 
+        func setCapturing(_ value: Bool) {
+            if value == capturing { return }
+            capturing = value
+            if value {
+                pendingClicks = 0
+                pendingButton = nil
+                startMonitors()
+            } else {
+                stopMonitors()
+            }
+        }
+
         override func keyDown(with event: NSEvent) {
-            guard isCapturing else {
+            guard capturing else {
                 super.keyDown(with: event)
                 return
             }
-            if event.keyCode == 53 { // Escape
-                isCapturing = false
+            handleKey(event)
+        }
+
+        private func startMonitors() {
+            stopMonitors()
+            localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+                guard let self, self.capturing else { return event }
+                if event.type == .keyDown {
+                    self.handleKey(event)
+                    return nil
+                }
+                self.handleMouse(event)
+                return nil
+            }
+        }
+
+        private func stopMonitors() {
+            clickTimer?.invalidate()
+            clickTimer = nil
+            pendingButton = nil
+            if let localMonitor {
+                NSEvent.removeMonitor(localMonitor)
+                self.localMonitor = nil
+            }
+        }
+
+        private func handleKey(_ event: NSEvent) {
+            if event.keyCode == 53 {
+                capturing = false
+                stopMonitors()
+                onCancel?()
                 return
             }
             if let shortcut = HotKeyShortcut.from(
                 keyCode: event.keyCode,
                 cocoaFlags: event.modifierFlags,
-                allowBareKey: allowBareKey
+                allowBareKey: true
             ) {
-                onCapture?(shortcut)
+                capturing = false
+                stopMonitors()
+                onCapture?(.keyboard(shortcut))
+            }
+        }
+
+        private func handleMouse(_ event: NSEvent) {
+            if pendingButton != event.buttonNumber {
+                pendingClicks = 0
+            }
+            pendingButton = event.buttonNumber
+            pendingClicks = max(pendingClicks, max(1, event.clickCount))
+            clickTimer?.invalidate()
+            let interval = max(0.22, NSEvent.doubleClickInterval)
+            clickTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
+                guard let self, let button = self.pendingButton else { return }
+                let clicks = min(3, max(1, self.pendingClicks))
+                self.capturing = false
+                self.stopMonitors()
+                self.onCapture?(.mouse(button: button, clickCount: clicks))
             }
         }
     }

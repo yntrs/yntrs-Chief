@@ -14,6 +14,10 @@ struct HotKeyShortcut: Equatable, Codable {
     )
 
     var displayString: String {
+        Self.display(keyCode: keyCode, carbonModifiers: carbonModifiers)
+    }
+
+    static func display(keyCode: UInt32, carbonModifiers: UInt32) -> String {
         var parts: [String] = []
         if carbonModifiers & UInt32(controlKey) != 0 { parts.append("⌃") }
         if carbonModifiers & UInt32(optionKey) != 0 { parts.append("⌥") }
@@ -88,22 +92,12 @@ final class SettingsStore: ObservableObject {
     @Published var shortcut: HotKeyShortcut {
         didSet { saveShortcut() }
     }
-    @Published var triggerKind: TriggerKind {
-        didSet {
-            UserDefaults.standard.set(triggerKind.rawValue, forKey: Keys.triggerKind)
-            NotificationCenter.default.post(name: .shortcutDidChange, object: nil)
-        }
+    @Published var trigger: CapturedTrigger {
+        didSet { saveTrigger() }
     }
-    @Published var mouseButton: Int {
+    @Published var launchAtLogin: Bool {
         didSet {
-            UserDefaults.standard.set(mouseButton, forKey: Keys.mouseButton)
-            NotificationCenter.default.post(name: .shortcutDidChange, object: nil)
-        }
-    }
-    @Published var mouseClickCount: Int {
-        didSet {
-            UserDefaults.standard.set(mouseClickCount, forKey: Keys.mouseClickCount)
-            NotificationCenter.default.post(name: .shortcutDidChange, object: nil)
+            UserDefaults.standard.set(launchAtLogin, forKey: Keys.launchAtLogin)
         }
     }
     @Published var grokPath: String {
@@ -121,9 +115,12 @@ final class SettingsStore: ObservableObject {
 
     private enum Keys {
         static let shortcut = "shortcut"
+        static let trigger = "capturedTrigger"
         static let triggerKind = "triggerKind"
         static let mouseButton = "mouseButton"
         static let mouseClickCount = "mouseClickCount"
+        static let launchAtLogin = "launchAtLogin"
+        static let loginItemAsked = "loginItemAsked"
         static let grokPath = "grokPath"
         static let whisperPath = "whisperPath"
         static let whisperModelPath = "whisperModelPath"
@@ -137,16 +134,20 @@ final class SettingsStore: ObservableObject {
         } else {
             shortcut = .default
         }
-        if let raw = UserDefaults.standard.string(forKey: Keys.triggerKind),
-           let kind = TriggerKind(rawValue: raw) {
-            triggerKind = kind
+        if let data = UserDefaults.standard.data(forKey: Keys.trigger),
+           let decoded = try? JSONDecoder().decode(CapturedTrigger.self, from: data) {
+            trigger = decoded
+        } else if UserDefaults.standard.string(forKey: Keys.triggerKind) == TriggerKind.mouse.rawValue {
+            let storedButton = UserDefaults.standard.object(forKey: Keys.mouseButton) as? Int ?? 2
+            let storedClicks = UserDefaults.standard.integer(forKey: Keys.mouseClickCount)
+            trigger = .mouse(button: storedButton, clickCount: (1...3).contains(storedClicks) ? storedClicks : 2)
+        } else if let data = UserDefaults.standard.data(forKey: Keys.shortcut),
+                  let decoded = try? JSONDecoder().decode(HotKeyShortcut.self, from: data) {
+            trigger = .keyboard(decoded)
         } else {
-            triggerKind = .shortcut
+            trigger = .keyboard(.default)
         }
-        let storedButton = UserDefaults.standard.object(forKey: Keys.mouseButton) as? Int
-        mouseButton = storedButton ?? 2
-        let storedClicks = UserDefaults.standard.integer(forKey: Keys.mouseClickCount)
-        mouseClickCount = (1...3).contains(storedClicks) ? storedClicks : 2
+        launchAtLogin = LoginItem.isEnabled
         grokPath = UserDefaults.standard.string(forKey: Keys.grokPath) ?? ""
         whisperPath = UserDefaults.standard.string(forKey: Keys.whisperPath) ?? ""
         whisperModelPath = UserDefaults.standard.string(forKey: Keys.whisperModelPath) ?? ""
@@ -167,6 +168,52 @@ final class SettingsStore: ObservableObject {
             UserDefaults.standard.set(data, forKey: Keys.shortcut)
         }
         NotificationCenter.default.post(name: .shortcutDidChange, object: nil)
+    }
+
+    private func saveTrigger() {
+        if let data = try? JSONEncoder().encode(trigger) {
+            UserDefaults.standard.set(data, forKey: Keys.trigger)
+        }
+        if case .keyboard(let shortcut) = trigger {
+            self.shortcut = shortcut
+        }
+        NotificationCenter.default.post(name: .shortcutDidChange, object: nil)
+    }
+
+    var loginItemAsked: Bool {
+        get { UserDefaults.standard.bool(forKey: Keys.loginItemAsked) }
+        set { UserDefaults.standard.set(newValue, forKey: Keys.loginItemAsked) }
+    }
+}
+
+enum CapturedTrigger: Equatable, Codable {
+    case keyboard(HotKeyShortcut)
+    case mouse(button: Int, clickCount: Int)
+
+    var displayString: String {
+        switch self {
+        case .keyboard(let shortcut):
+            return shortcut.displayString
+        case .mouse(let button, let clickCount):
+            let clicks: String
+            switch clickCount {
+            case 2: clicks = "Διπλό κλικ"
+            case 3: clicks = "Τριπλό κλικ"
+            default: clicks = "Κλικ"
+            }
+            return "\(clicks) · \(Self.mouseName(button))"
+        }
+    }
+
+    private static func mouseName(_ button: Int) -> String {
+        switch button {
+        case 0: return "αριστερό κουμπί"
+        case 1: return "δεξί κουμπί"
+        case 2: return "μεσαίο κουμπί"
+        case 3: return "πίσω κουμπί"
+        case 4: return "εμπρός κουμπί"
+        default: return "κουμπί \(button + 1)"
+        }
     }
 }
 
@@ -224,4 +271,6 @@ enum TriggerKind: String, CaseIterable {
 
 extension Notification.Name {
     static let shortcutDidChange = Notification.Name("yntrs.shortcutDidChange")
+    static let triggerCaptureDidBegin = Notification.Name("yntrs.triggerCaptureDidBegin")
+    static let triggerCaptureDidEnd = Notification.Name("yntrs.triggerCaptureDidEnd")
 }

@@ -8,23 +8,19 @@ enum L10n {
 
     static let settingsTitle = "yntrs Chief"
     static let shortcutSection = "Ενεργοποίηση"
-    static let shortcutHelp = "Πατήστε «Αλλαγή» και μετά τον συνδυασμό πλήκτρων."
+    static let shortcutHelp = "Πατήστε «Αλλαγή» και μετά το πλήκτρο ή το κουμπί που θέλετε. Καταγράφεται ακριβώς αυτό που πατήσατε."
     static let shortcutChange = "Αλλαγή"
-    static let shortcutListening = "Πατήστε τώρα το πλήκτρο…"
+    static let shortcutListening = "Πατήστε τώρα…"
     static let shortcutDefaultHint = "Προεπιλογή: Control + Option + Space"
-    static let triggerShortcut = "Συντόμευση"
-    static let triggerMouse = "Κουμπί ποντικιού"
-    static let mouseButtonLabel = "Κουμπί"
-    static let mouseClickLabel = "Κλικ"
-    static let mouseLeft = "Αριστερό"
-    static let mouseRight = "Δεξί"
-    static let mouseMiddle = "Μεσαίο"
-    static let mouseBack = "Πίσω"
-    static let mouseForward = "Εμπρός"
-    static let mouseSingle = "Ένα κλικ"
-    static let mouseDouble = "Διπλό κλικ"
-    static let mouseTriple = "Τριπλό κλικ"
-    static let mouseHelp = "Το κουμπί ποντικιού ενεργοποιεί την ακρόαση. Το αριστερό ένα κλικ πιάνει κάθε κανονικό κλικ."
+    static let triggerCaptureHelp = "Πατήστε το πλήκτρο ή το κουμπί ποντικιού. Το Esc ακυρώνει."
+    static let launchSection = "Εκκίνηση"
+    static let launchAtLogin = "Άνοιγμα όταν ξεκινά ο Mac"
+    static let launchAtLoginHelp = "Μπορείτε να το αλλάξετε όποτε θέλετε. Η εφαρμογή δεν ανοίγει μόνη της στην εκκίνηση αν δεν το ζητήσετε."
+    static let launchAtLoginFailed = "Δεν ήταν δυνατή η αλλαγή της εκκίνησης."
+    static let launchAskTitle = "Άνοιγμα στην εκκίνηση"
+    static let launchAskBody = "Θέλετε το yntrs Chief να ανοίγει όταν ξεκινά ο Mac;"
+    static let launchAskYes = "Ναι"
+    static let launchAskNo = "Όχι"
 
     static let toolsSection = "Τοπικά εργαλεία"
     static let grokPath = "Διαδρομή grok"
@@ -52,7 +48,7 @@ enum L10n {
     static let howToSection = "Οδηγίες"
     static let howToBody = """
     1. Τοποθετήστε τον δρομέα σε ένα πεδίο κειμένου.
-    2. Πατήστε τη συντόμευση ή το κουμπί ποντικιού. Εμφανίζεται το παράθυρο ακρόασης με κύμα ήχου.
+    2. Πατήστε το πλήκτρο ή το κουμπί που ορίσατε. Εμφανίζεται το παράθυρο ακρόασης με κύμα ήχου.
     3. Πείτε ό,τι θέλετε: μετάφραση, υπολογισμό, πληροφορία, αγγλικό κείμενο ή οτιδήποτε άλλο.
     4. Σταματήστε να μιλάτε. Μετά από 3 δευτερόλεπτα σιωπής γίνεται αποστολή. Το Enter στέλνει αμέσως. Το Esc ακυρώνει.
     5. Αν το αρχικό πεδίο είναι ακόμα ενεργό, μπαίνει μόνο το κείμενο του Grok. Αλλιώς το κείμενο μένει στο παράθυρο με κουμπί Αντιγραφή.

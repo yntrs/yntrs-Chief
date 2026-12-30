@@ -79,6 +79,17 @@ public enum CLILocator {
         )
     }
 
+    public static func resolveWhisperServer(whisperCLIPath: String?, home: String = realHomeDirectory()) -> String? {
+        if let whisperCLIPath, !whisperCLIPath.isEmpty {
+            let sibling = URL(fileURLWithPath: whisperCLIPath)
+                .deletingLastPathComponent()
+                .appendingPathComponent("whisper-server")
+                .path
+            if isRunnable(sibling) { return sibling }
+        }
+        return resolve(configuredPath: "", commandNames: ["whisper-server"], home: home)
+    }
+
     public static func resolve(
         configuredPath: String,
         commandNames: [String],

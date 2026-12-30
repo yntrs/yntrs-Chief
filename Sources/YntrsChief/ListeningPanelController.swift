@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import YntrsChiefCore
 
 final class ListeningPanelModel: ObservableObject {
     @Published var status: String = L10n.panelListening
@@ -14,7 +15,14 @@ final class ListeningPanelModel: ObservableObject {
 
 final class ListeningPanelController {
     private var panel: NSPanel?
+    private var applyingFrame = false
+    private var moveObserver: NSObjectProtocol?
     let model = ListeningPanelModel()
+
+    private enum Keys {
+        static let originX = "panelOriginX"
+        static let originY = "panelOriginY"
+    }
 
     func showListening() {
         model.status = L10n.panelListening
@@ -27,7 +35,7 @@ final class ListeningPanelController {
         ensurePanel()
         resizePanel()
         positionPanel()
-        panel?.makeKeyAndOrderFront(nil)
+        panel?.orderFrontRegardless()
     }
 
     func showNotice(_ status: String, isError: Bool = true) {
@@ -40,7 +48,7 @@ final class ListeningPanelController {
         ensurePanel()
         resizePanel()
         positionPanel()
-        panel?.makeKeyAndOrderFront(nil)
+        panel?.orderFrontRegardless()
     }
 
     func update(status: String, isError: Bool = false, listening: Bool = false) {
@@ -103,6 +111,13 @@ final class ListeningPanelController {
         panel.isOpaque = false
         panel.hasShadow = true
         panel.contentView = NSHostingView(rootView: ListeningPanelView(model: model))
+        moveObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didMoveNotification,
+            object: panel,
+            queue: .main
+        ) { [weak self] _ in
+            self?.savePositionIfUserMoved()
+        }
         self.panel = panel
     }
 
@@ -113,14 +128,45 @@ final class ListeningPanelController {
         let delta = height - frame.height
         frame.size = NSSize(width: 368, height: height)
         frame.origin.y -= delta
+        applyingFrame = true
         panel.setFrame(frame, display: true)
+        applyingFrame = false
     }
 
     private func positionPanel() {
-        guard let panel, let screen = NSScreen.main else { return }
-        let frame = screen.visibleFrame
+        guard let panel else { return }
         let size = panel.frame.size
-        panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: frame.minY + 64))
+        let fallback = defaultOrigin(for: size)
+        let savedX = UserDefaults.standard.object(forKey: Keys.originX) as? Double
+        let savedY = UserDefaults.standard.object(forKey: Keys.originY) as? Double
+        let screens = NSScreen.screens.map { screen -> (x: Double, y: Double, width: Double, height: Double) in
+            let frame = screen.visibleFrame
+            return (Double(frame.origin.x), Double(frame.origin.y), Double(frame.size.width), Double(frame.size.height))
+        }
+        let origin = PanelPlacement.restoredOrigin(
+            savedX: savedX,
+            savedY: savedY,
+            width: Double(size.width),
+            height: Double(size.height),
+            screens: screens,
+            fallbackX: Double(fallback.x),
+            fallbackY: Double(fallback.y)
+        )
+        applyingFrame = true
+        panel.setFrameOrigin(NSPoint(x: origin.x, y: origin.y))
+        applyingFrame = false
+    }
+
+    private func defaultOrigin(for size: NSSize) -> NSPoint {
+        let screen = NSScreen.main ?? NSScreen.screens.first
+        let frame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 800, height: 600)
+        return NSPoint(x: frame.midX - size.width / 2, y: frame.minY + 64)
+    }
+
+    private func savePositionIfUserMoved() {
+        guard !applyingFrame, let panel, panel.isVisible else { return }
+        UserDefaults.standard.set(Double(panel.frame.origin.x), forKey: Keys.originX)
+        UserDefaults.standard.set(Double(panel.frame.origin.y), forKey: Keys.originY)
     }
 }
 

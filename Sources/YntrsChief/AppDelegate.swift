@@ -29,11 +29,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.pipeline?.handleHotKey()
         }
         hotKeyManager.register(settings: settings)
+        WhisperServer.shared.warmUp(settings: settings)
 
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(shortcutChanged),
             name: .shortcutDidChange,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(triggerCaptureBegan),
+            name: .triggerCaptureDidBegin,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(shortcutChanged),
+            name: .triggerCaptureDidEnd,
             object: nil
         )
 
@@ -43,6 +56,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !Permissions.accessibilityTrusted(prompt: false) {
             _ = Permissions.accessibilityTrusted(prompt: true)
         }
+        askAboutLaunchAtLoginIfNeeded()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        WhisperServer.shared.stop()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -51,6 +69,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func shortcutChanged() {
         hotKeyManager.register(settings: settings)
+        WhisperServer.shared.warmUp(settings: settings)
+    }
+
+    @objc private func triggerCaptureBegan() {
+        hotKeyManager.unregister()
+    }
+
+    private func askAboutLaunchAtLoginIfNeeded() {
+        guard !settings.loginItemAsked else { return }
+        settings.loginItemAsked = true
+        let alert = NSAlert()
+        alert.messageText = L10n.launchAskTitle
+        alert.informativeText = L10n.launchAskBody
+        alert.addButton(withTitle: L10n.launchAskYes)
+        alert.addButton(withTitle: L10n.launchAskNo)
+        NSApp.activate()
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            do {
+                try LoginItem.setEnabled(true)
+                settings.launchAtLogin = LoginItem.isEnabled
+            } catch {
+                settings.launchAtLogin = false
+            }
+        } else {
+            settings.launchAtLogin = false
+        }
     }
 
     private func setupStatusItem() {

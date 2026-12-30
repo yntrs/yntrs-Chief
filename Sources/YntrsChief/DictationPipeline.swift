@@ -155,10 +155,9 @@ final class DictationPipeline {
                 }
 
                 let original = field ?? FocusedFieldSnapshot(app: nil, element: nil, text: nil, isTextField: false)
-                if AccessibilityBridge.isOriginalFieldStillFocused(original),
-                   AccessibilityBridge.insert(cleaned, into: original) {
+                if AccessibilityBridge.insert(cleaned, into: original) {
                     self.panel.update(status: L10n.panelDone)
-                    try? await Task.sleep(nanoseconds: 800_000_000)
+                    try? await Task.sleep(nanoseconds: 350_000_000)
                     self.finishIdle()
                 } else {
                     self.showCopyFallback(cleaned)

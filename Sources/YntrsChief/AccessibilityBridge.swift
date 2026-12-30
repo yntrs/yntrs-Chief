@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Foundation
+import YntrsChiefCore
 
 struct FocusedFieldSnapshot {
     var app: NSRunningApplication?
@@ -10,35 +11,22 @@ struct FocusedFieldSnapshot {
 }
 
 enum AccessibilityBridge {
-    private static let textRoles: Set<String> = [
-        kAXTextFieldRole as String,
-        kAXTextAreaRole as String,
-        kAXComboBoxRole as String,
-        "AXSearchField"
-    ]
-
     static func snapshotFocusedField() -> FocusedFieldSnapshot {
-        let app = NSWorkspace.shared.frontmostApplication
+        let app = targetApplication()
         enableManualAccessibility(for: app)
 
-        let system = AXUIElementCreateSystemWide()
-        var focusedRef: CFTypeRef?
-        let status = AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focusedRef)
-        guard status == .success, let focusedRef else {
-            return FocusedFieldSnapshot(app: app, element: nil, text: nil, isTextField: false)
+        if let snapshot = snapshot(in: app), snapshot.isTextField {
+            return snapshot
         }
-        let element = focusedRef as! AXUIElement
-        let role = stringAttribute(element, kAXRoleAttribute as CFString)
-        let editable = boolAttribute(element, "AXEditable" as CFString) ?? false
-        let value = stringAttribute(element, kAXValueAttribute as CFString)
-        let isText = (role.map { textRoles.contains($0) } ?? false) || editable || (value != nil && role != (kAXButtonRole as String))
 
-        return FocusedFieldSnapshot(
-            app: app,
-            element: element,
-            text: value,
-            isTextField: isText
-        )
+        // Electron and web views often publish the tree only after accessibility is enabled.
+        enableManualAccessibility(for: app)
+        usleep(40_000)
+        if let snapshot = snapshot(in: app), snapshot.isTextField {
+            return snapshot
+        }
+
+        return snapshot(in: app) ?? FocusedFieldSnapshot(app: app, element: nil, text: nil, isTextField: false)
     }
 
     static func isOriginalFieldStillFocused(_ snapshot: FocusedFieldSnapshot) -> Bool {
@@ -50,7 +38,7 @@ enum AccessibilityBridge {
            let currentApp = current.app,
            originalApp.processIdentifier == currentApp.processIdentifier,
            current.isTextField {
-            return snapshot.element == nil
+            return true
         }
         return false
     }
@@ -63,7 +51,90 @@ enum AccessibilityBridge {
         if let element = snapshot.element, insertViaAccessibility(text, element: element, existing: snapshot.text) {
             return true
         }
-        return insertViaPasteboard(text)
+
+        let before = snapshot.element.flatMap { stringAttribute($0, kAXValueAttribute as CFString) } ?? snapshot.text
+        guard insertViaPasteboard(text) else { return false }
+
+        usleep(180_000)
+        if let element = snapshot.element,
+           let after = stringAttribute(element, kAXValueAttribute as CFString) {
+            if after != before { return true }
+            if after.contains(text) { return true }
+            return false
+        }
+
+        // Secure or web fields may not expose a value. If the original app is frontmost, keep the paste.
+        if let app = snapshot.app, app.isActive || NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier {
+            return true
+        }
+        return NSWorkspace.shared.frontmostApplication?.processIdentifier == snapshot.app?.processIdentifier
+    }
+
+    private static func snapshot(in app: NSRunningApplication?) -> FocusedFieldSnapshot? {
+        var focused: AXUIElement?
+        if let pid = app?.processIdentifier {
+            focused = focusedElement(of: AXUIElementCreateApplication(pid))
+        }
+        if focused == nil {
+            focused = focusedElement(of: AXUIElementCreateSystemWide())
+        }
+        guard let start = focused else { return nil }
+        let element = deepestTextElement(from: start) ?? start
+        let role = stringAttribute(element, kAXRoleAttribute as CFString)
+        let subrole = stringAttribute(element, kAXSubroleAttribute as CFString)
+        let roleDescription = stringAttribute(element, kAXRoleDescriptionAttribute as CFString)
+        let editable = boolAttribute(element, "AXEditable" as CFString)
+        let value = stringAttribute(element, kAXValueAttribute as CFString)
+        let isText = FocusedFieldClassifier.isTextInput(
+            role: role,
+            subrole: subrole,
+            roleDescription: roleDescription,
+            editable: editable,
+            hasSelectedTextRange: hasAttribute(element, kAXSelectedTextRangeAttribute as CFString),
+            hasStringValue: value != nil,
+            hasInsertionPoint: hasAttribute(element, "AXInsertionPointLineNumber" as CFString)
+        )
+        return FocusedFieldSnapshot(app: app, element: element, text: value, isTextField: isText)
+    }
+
+    private static func deepestTextElement(from element: AXUIElement) -> AXUIElement? {
+        if isTextElement(element) { return element }
+        if let focused = focusedElement(of: element), !CFEqual(focused, element) {
+            if let nested = deepestTextElement(from: focused) {
+                return nested
+            }
+        }
+        return nil
+    }
+
+    private static func isTextElement(_ element: AXUIElement) -> Bool {
+        let value = stringAttribute(element, kAXValueAttribute as CFString)
+        return FocusedFieldClassifier.isTextInput(
+            role: stringAttribute(element, kAXRoleAttribute as CFString),
+            subrole: stringAttribute(element, kAXSubroleAttribute as CFString),
+            roleDescription: stringAttribute(element, kAXRoleDescriptionAttribute as CFString),
+            editable: boolAttribute(element, "AXEditable" as CFString),
+            hasSelectedTextRange: hasAttribute(element, kAXSelectedTextRangeAttribute as CFString),
+            hasStringValue: value != nil,
+            hasInsertionPoint: hasAttribute(element, "AXInsertionPointLineNumber" as CFString)
+        )
+    }
+
+    private static func focusedElement(of root: AXUIElement) -> AXUIElement? {
+        var focusedRef: CFTypeRef?
+        let status = AXUIElementCopyAttributeValue(root, kAXFocusedUIElementAttribute as CFString, &focusedRef)
+        guard status == .success, let focusedRef else { return nil }
+        return (focusedRef as! AXUIElement)
+    }
+
+    private static func targetApplication() -> NSRunningApplication? {
+        let front = NSWorkspace.shared.frontmostApplication
+        if front?.bundleIdentifier == Bundle.main.bundleIdentifier {
+            return NSWorkspace.shared.runningApplications.first {
+                $0.isActive == false && $0.activationPolicy == .regular && $0.processIdentifier != front?.processIdentifier
+            } ?? front
+        }
+        return front
     }
 
     private static func insertViaAccessibility(_ text: String, element: AXUIElement, existing: String?) -> Bool {
@@ -109,20 +180,20 @@ enum AccessibilityBridge {
         pasteboard.setString(text, forType: .string)
 
         let source = CGEventSource(stateID: .hidSystemState)
-        let keyDown = CGEvent(keyboardEventSource: source, virtualKey: 0x09, keyDown: true) // V
+        let keyDown = CGEvent(keyboardEventSource: source, virtualKey: 0x09, keyDown: true)
         let keyUp = CGEvent(keyboardEventSource: source, virtualKey: 0x09, keyDown: false)
         keyDown?.flags = .maskCommand
         keyUp?.flags = .maskCommand
         keyDown?.post(tap: .cghidEventTap)
         keyUp?.post(tap: .cghidEventTap)
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             pasteboard.clearContents()
             if let previous {
                 pasteboard.setString(previous, forType: .string)
             }
         }
-        return true
+        return keyDown != nil && keyUp != nil
     }
 
     private static func enableManualAccessibility(for app: NSRunningApplication?) {
@@ -130,6 +201,11 @@ enum AccessibilityBridge {
         let axApp = AXUIElementCreateApplication(pid)
         AXUIElementSetAttributeValue(axApp, "AXManualAccessibility" as CFString, kCFBooleanTrue)
         AXUIElementSetAttributeValue(axApp, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+    }
+
+    private static func hasAttribute(_ element: AXUIElement, _ attribute: CFString) -> Bool {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, attribute, &value) == .success && value != nil
     }
 
     private static func stringAttribute(_ element: AXUIElement, _ attribute: CFString) -> String? {

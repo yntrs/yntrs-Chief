@@ -32,7 +32,8 @@ public enum WhisperCommand {
         executable: String,
         modelPath: String,
         audioPath: String,
-        outputDirectory: String
+        outputDirectory: String,
+        audioContext: Int = 0
     ) -> WhisperInvocation {
         switch engine {
         case .openaiWhisper:
@@ -71,17 +72,42 @@ public enum WhisperCommand {
                 "-nf",
                 "-sns",
                 "-fa",
+                "-mc", "0",
                 "-otxt",
                 "-of", prefix,
                 "-nt",
                 "-np"
             ]
+            var tuned = args
+            if audioContext > 0 {
+                tuned.append(contentsOf: ["-ac", "\(audioContext)"])
+            }
             return WhisperInvocation(
                 executable: executable,
-                arguments: args,
+                arguments: tuned,
                 outputTextFile: prefix + ".txt"
             )
         }
+    }
+
+    public static func serverArguments(
+        modelPath: String,
+        port: Int
+    ) -> [String] {
+        [
+            "-m", modelPath,
+            "-l", language,
+            "-t", "\(whisperThreadCount())",
+            "-bs", "1",
+            "-bo", "1",
+            "-nf",
+            "-sns",
+            "-fa",
+            "-mc", "0",
+            "-nt",
+            "--host", "127.0.0.1",
+            "--port", "\(port)"
+        ]
     }
 
     public static func whisperThreadCount() -> Int {

@@ -33,12 +33,20 @@ enum WhisperTranscriber {
         try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: outputDir) }
 
+        if engine == .whisperCPP,
+           let serverText = await WhisperServer.shared.transcribe(audioURL: audioURL, settings: settings),
+           !WhisperCommand.isSilenceHallucination(serverText) {
+            return serverText
+        }
+
+        let duration = WhisperAudioContext.durationSeconds(ofWAVFile: audioURL.path) ?? 0
         let invocation = WhisperCommand.invocation(
             engine: engine,
             executable: executable,
             modelPath: model,
             audioPath: audioURL.path,
-            outputDirectory: outputDir.path
+            outputDirectory: outputDir.path,
+            audioContext: WhisperAudioContext.frames(forDurationSeconds: duration)
         )
 
         var result = try await ProcessRunner.run(

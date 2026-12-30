@@ -87,7 +87,81 @@ final class WhisperCommandTests: XCTestCase {
         XCTAssertEqual(invocation.arguments[invocation.arguments.firstIndex(of: "-bo")! + 1], "1")
         XCTAssertTrue(invocation.arguments.contains("-nf"))
         XCTAssertTrue(invocation.arguments.contains("-t"))
+        XCTAssertTrue(invocation.arguments.contains("-mc"))
         XCTAssertEqual(invocation.outputTextFile, "/tmp/out/whisper-out.txt")
+        XCTAssertFalse(invocation.arguments.contains("-tr"))
+    }
+
+    func testServerKeepsGreekAndDoesNotTranslate() {
+        let args = WhisperCommand.serverArguments(modelPath: "/models/ggml-large-v3.bin", port: 18080)
+        XCTAssertEqual(args[args.firstIndex(of: "-l")! + 1], "el")
+        XCTAssertFalse(args.contains("-tr"))
+        XCTAssertFalse(args.contains("--translate"))
+        XCTAssertTrue(args.contains("ggml-large-v3.bin") || args.contains("/models/ggml-large-v3.bin"))
+    }
+
+    func testAudioContextShrinksForShortClips() {
+        XCTAssertEqual(WhisperAudioContext.frames(forDurationSeconds: 0), 0)
+        let short = WhisperAudioContext.frames(forDurationSeconds: 2)
+        XCTAssertGreaterThanOrEqual(short, 128)
+        XCTAssertLessThan(short, 1500)
+        XCTAssertEqual(WhisperAudioContext.frames(forDurationSeconds: 40), 1500)
+    }
+
+    func testAcceptsEditableAndWebTextFields() {
+        XCTAssertTrue(FocusedFieldClassifier.isTextInput(
+            role: "AXTextArea",
+            subrole: nil,
+            roleDescription: nil,
+            editable: false,
+            hasSelectedTextRange: false,
+            hasStringValue: true,
+            hasInsertionPoint: false
+        ))
+        XCTAssertTrue(FocusedFieldClassifier.isTextInput(
+            role: "AXGroup",
+            subrole: nil,
+            roleDescription: "text field",
+            editable: true,
+            hasSelectedTextRange: true,
+            hasStringValue: true,
+            hasInsertionPoint: false
+        ))
+        XCTAssertTrue(FocusedFieldClassifier.isTextInput(
+            role: "AXSecureTextField",
+            subrole: nil,
+            roleDescription: nil,
+            editable: nil,
+            hasSelectedTextRange: false,
+            hasStringValue: false,
+            hasInsertionPoint: false
+        ))
+        XCTAssertFalse(FocusedFieldClassifier.isTextInput(
+            role: "AXButton",
+            subrole: nil,
+            roleDescription: "button",
+            editable: false,
+            hasSelectedTextRange: false,
+            hasStringValue: false,
+            hasInsertionPoint: false
+        ))
+    }
+
+    func testPanelFallsBackWhenSavedSpotIsOffScreen() {
+        let screens = [(x: 0.0, y: 0.0, width: 1000.0, height: 800.0)]
+        let kept = PanelPlacement.restoredOrigin(
+            savedX: 120, savedY: 80, width: 368, height: 64,
+            screens: screens, fallbackX: 300, fallbackY: 64
+        )
+        XCTAssertEqual(kept.x, 120)
+        XCTAssertEqual(kept.y, 80)
+
+        let fallback = PanelPlacement.restoredOrigin(
+            savedX: 4000, savedY: 80, width: 368, height: 64,
+            screens: screens, fallbackX: 300, fallbackY: 64
+        )
+        XCTAssertEqual(fallback.x, 300)
+        XCTAssertEqual(fallback.y, 64)
     }
 
     func testOpenAIWhisperLocksGreek() {

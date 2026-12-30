@@ -56,11 +56,12 @@ final class HotKeyManager {
 
     func register(settings: SettingsStore) {
         unregister()
-        if settings.triggerKind == .mouse {
-            registerMouse(button: settings.mouseButton, clickCount: settings.mouseClickCount)
-            return
+        switch settings.trigger {
+        case .mouse(let button, let clickCount):
+            registerMouse(button: button, clickCount: clickCount)
+        case .keyboard(let shortcut):
+            register(shortcut)
         }
-        register(settings.shortcut)
     }
 
     func register(_ shortcut: HotKeyShortcut) {

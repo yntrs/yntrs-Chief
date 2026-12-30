@@ -50,6 +50,7 @@ enum GrokClient {
             "--no-memory",
             "--no-plan",
             "--no-subagents",
+            "--effort", "low",
             "--disallowed-tools", "run_terminal_cmd,read_file,grep,list_dir,search_replace,write,web_search,web_fetch,Agent"
         ]
 
