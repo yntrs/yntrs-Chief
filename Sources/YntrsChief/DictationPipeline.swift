@@ -27,6 +27,9 @@ final class DictationPipeline {
     private var lastSpeechAt = Date()
     private var recordingStartedAt = Date()
     private var pendingCopyText: String?
+    private var sessionID = UUID()
+    private var lastTriggerAt = Date.distantPast
+    private var pasteCommitted = false
 
     init(settings: SettingsStore, panel: ListeningPanelController) {
         self.settings = settings
@@ -37,6 +40,9 @@ final class DictationPipeline {
     }
 
     func handleHotKey() {
+        let now = Date()
+        if now.timeIntervalSince(lastTriggerAt) < 0.45 { return }
+        lastTriggerAt = now
         switch phase {
         case .idle:
             startListening()
@@ -48,6 +54,8 @@ final class DictationPipeline {
     }
 
     func cancel() {
+        sessionID = UUID()
+        pasteCommitted = false
         stopMeters()
         stopKeyMonitor()
         workTask?.cancel()
@@ -119,6 +127,9 @@ final class DictationPipeline {
         }
 
         phase = .working
+        pasteCommitted = false
+        let session = UUID()
+        sessionID = session
         panel.update(status: L10n.panelWorking, listening: false)
         startKeyMonitor()
 
@@ -149,7 +160,7 @@ final class DictationPipeline {
                     fieldText: field?.text,
                     settings: settings
                 )
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, self.sessionID == session, self.phase == .working else { return }
 
                 self.panel.update(status: L10n.panelWorking, listening: false)
                 let cleaned = reply.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -158,10 +169,13 @@ final class DictationPipeline {
                     return
                 }
 
+                guard !self.pasteCommitted else { return }
+                self.pasteCommitted = true
                 let original = field ?? FocusedFieldSnapshot(app: nil, element: nil, text: nil, isTextField: false)
                 if AccessibilityBridge.insert(cleaned, into: original) {
                     self.panel.update(status: L10n.panelDone)
                     try? await Task.sleep(nanoseconds: 350_000_000)
+                    guard self.sessionID == session else { return }
                     self.finishIdle()
                 } else {
                     self.showCopyFallback(cleaned)

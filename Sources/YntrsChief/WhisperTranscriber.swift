@@ -10,7 +10,7 @@ enum WhisperTranscriberError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingBinary, .missingModel: return L10n.panelNeedWhisper
-        case .failed: return "Η μεταγραφή απέτυχε."
+        case .failed: return "Transcription failed."
         case .empty: return L10n.panelEmptyTranscript
         }
     }

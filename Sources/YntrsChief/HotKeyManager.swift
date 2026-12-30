@@ -157,6 +157,7 @@ final class HotKeyManager {
             },
             userInfo: userData
         ) else {
+            registerBareKeyMonitor(keyCode)
             return
         }
 
@@ -166,5 +167,26 @@ final class HotKeyManager {
             CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
         }
         CGEvent.tapEnable(tap: tap, enable: true)
+    }
+
+    private func registerBareKeyMonitor(_ keyCode: UInt32) {
+        bareKeyCode = keyCode
+        let handler: (NSEvent) -> Void = { [weak self] event in
+            guard let self, event.keyCode == UInt16(keyCode) else { return }
+            let blocked: NSEvent.ModifierFlags = [.command, .option, .control, .shift]
+            guard event.modifierFlags.intersection(blocked).isEmpty else { return }
+            DispatchQueue.main.async {
+                self.onHotKey?()
+            }
+        }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: handler) {
+            mouseMonitors.append(global)
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { event in
+            handler(event)
+            return event
+        }) {
+            mouseMonitors.append(local)
+        }
     }
 }

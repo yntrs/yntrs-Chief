@@ -5,7 +5,7 @@ import YntrsChiefCore
 final class ListeningPanelModel: ObservableObject {
     @Published var status: String = L10n.panelListening
     @Published var hint: String = L10n.panelHint
-    @Published var levels: [CGFloat] = Array(repeating: 0.12, count: 22)
+    @Published var levels: [CGFloat] = Array(repeating: 0.16, count: 12)
     @Published var isError: Bool = false
     @Published var isListening: Bool = true
     @Published var replyText: String = ""
@@ -27,7 +27,7 @@ final class ListeningPanelController {
     func showListening() {
         model.status = L10n.panelListening
         model.hint = L10n.panelHint
-        model.levels = Array(repeating: 0.12, count: 22)
+        model.levels = Array(repeating: 0.16, count: 12)
         model.isError = false
         model.isListening = true
         model.replyText = ""
@@ -84,7 +84,7 @@ final class ListeningPanelController {
     func pushLevel(_ level: Float) {
         var next = model.levels
         next.removeFirst()
-        let smoothed = (next.last ?? 0.12) * 0.35 + CGFloat(max(0.1, min(1, level))) * 0.65
+        let smoothed = (next.last ?? 0.16) * 0.35 + CGFloat(max(0.12, min(1, level))) * 0.65
         next.append(smoothed)
         model.levels = next
     }
@@ -96,7 +96,7 @@ final class ListeningPanelController {
     private func ensurePanel() {
         if panel != nil { return }
         let panel = KeyablePanel(
-            contentRect: NSRect(x: 0, y: 0, width: 368, height: 64),
+            contentRect: NSRect(x: 0, y: 0, width: 460, height: 44),
             styleMask: [.nonactivatingPanel, .fullSizeContentView, .borderless],
             backing: .buffered,
             defer: false
@@ -123,10 +123,10 @@ final class ListeningPanelController {
 
     private func resizePanel() {
         guard let panel else { return }
-        let height: CGFloat = model.showsCopy || !model.replyText.isEmpty ? 108 : 64
+        let height: CGFloat = model.showsCopy || !model.replyText.isEmpty ? 88 : 44
         var frame = panel.frame
         let delta = height - frame.height
-        frame.size = NSSize(width: 368, height: height)
+        frame.size = NSSize(width: 460, height: height)
         frame.origin.y -= delta
         applyingFrame = true
         panel.setFrame(frame, display: true)
@@ -178,27 +178,26 @@ private struct ListeningPanelView: View {
     @ObservedObject var model: ListeningPanelModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
                 Circle()
                     .fill(model.isError ? Color.red : (model.isListening ? Color.red.opacity(0.9) : Color.accentColor))
-                    .frame(width: 7, height: 7)
-                    .shadow(color: model.isListening ? Color.red.opacity(0.45) : .clear, radius: 4)
+                    .frame(width: 6, height: 6)
                 Text(model.status)
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(model.isError ? Color.red : Color.primary)
-                    .lineLimit(2)
+                    .lineLimit(1)
+                if !model.hint.isEmpty {
+                    Text(model.hint)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 Spacer(minLength: 6)
                 if model.isListening && !model.isError {
                     WaveformView(levels: model.levels, active: true)
-                        .frame(width: 132, height: 28)
+                        .frame(width: 96, height: 20)
                 }
-            }
-
-            if !model.hint.isEmpty {
-                Text(model.hint)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
             }
 
             if model.showsCopy || !model.replyText.isEmpty {
@@ -218,12 +217,12 @@ private struct ListeningPanelView: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(width: 368, height: model.showsCopy || !model.replyText.isEmpty ? 108 : 64, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.vertical, 7)
+        .frame(width: 460, height: model.showsCopy || !model.replyText.isEmpty ? 88 : 44, alignment: .leading)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
         )
     }
 }
@@ -235,15 +234,23 @@ private struct WaveformView: View {
     var body: some View {
         Canvas { context, size in
             let count = max(levels.count, 1)
-            let spacing: CGFloat = 2.4
-            let barWidth = max(2.2, (size.width - spacing * CGFloat(count - 1)) / CGFloat(count))
+            let spacing: CGFloat = 3.0
+            let barWidth = max(3.0, (size.width - spacing * CGFloat(count - 1)) / CGFloat(count))
             let midY = size.height / 2
             for (index, level) in levels.enumerated() {
                 let x = CGFloat(index) * (barWidth + spacing)
-                let height = barHeight(level, maxHeight: size.height - 2)
+                let height = barHeight(shapedLevel(level, index: index, count: count), maxHeight: size.height)
                 let rect = CGRect(x: x, y: midY - height / 2, width: barWidth, height: height)
                 let path = Path(roundedRect: rect, cornerRadius: barWidth / 2)
-                context.fill(path, with: .color(barColor(index: index, level: level)))
+                context.fill(path, with: .linearGradient(
+                    Gradient(colors: [
+                        barColor(index: index, level: level).opacity(0.45),
+                        barColor(index: index, level: level),
+                        barColor(index: index, level: level).opacity(0.45)
+                    ]),
+                    startPoint: CGPoint(x: rect.midX, y: rect.minY),
+                    endPoint: CGPoint(x: rect.midX, y: rect.maxY)
+                ))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -251,16 +258,23 @@ private struct WaveformView: View {
         .opacity(active ? 1 : 0.45)
     }
 
+    private func shapedLevel(_ level: CGFloat, index: Int, count: Int) -> CGFloat {
+        let mid = CGFloat(max(count - 1, 1)) / 2
+        let arch = 1 - abs(CGFloat(index) - mid) / max(mid, 1)
+        let resting = 0.34 + 0.28 * arch
+        return max(resting, min(1, level))
+    }
+
     private func barHeight(_ level: CGFloat, maxHeight: CGFloat) -> CGFloat {
-        let shaped = pow(max(0.08, min(1, level)), 0.72)
-        return max(3.5, maxHeight * shaped)
+        let shaped = pow(max(0.28, min(1, level)), 0.8)
+        return max(6, maxHeight * shaped)
     }
 
     private func barColor(index: Int, level: CGFloat) -> Color {
         guard active else { return Color.secondary.opacity(0.4) }
         let mid = CGFloat(max(levels.count - 1, 1)) / 2
         let distance = abs(CGFloat(index) - mid) / max(mid, 1)
-        let glow = 0.55 + 0.45 * (1 - distance) * max(level, 0.25)
-        return Color(red: 0.95, green: 0.32, blue: 0.28).opacity(glow)
+        let glow = 0.72 + 0.28 * (1 - distance) * max(level, 0.35)
+        return Color(red: 0.93, green: 0.28, blue: 0.26).opacity(glow)
     }
 }

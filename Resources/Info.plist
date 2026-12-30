@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>el</string>
+	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>yntrs Chief</string>
 	<key>CFBundleExecutable</key>
@@ -19,9 +19,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.5</string>
+	<string>0.1.6</string>
 	<key>CFBundleVersion</key>
-	<string>7</string>
+	<string>8</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
@@ -29,7 +29,7 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Το yntrs Chief χρειάζεται το μικρόφωνο για να καταγράψει το αίτημά σας. Η μεταγραφή γίνεται τοπικά με Whisper.</string>
+	<string>yntrs Chief needs the microphone to record your request. Transcription stays on this Mac with Whisper.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Yorgos</string>
 </dict>

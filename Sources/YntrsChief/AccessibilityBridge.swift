@@ -48,11 +48,15 @@ enum AccessibilityBridge {
             app.activate()
         }
 
-        if let element = snapshot.element, insertViaAccessibility(text, element: element, existing: snapshot.text) {
+        let before = snapshot.element.flatMap { stringAttribute($0, kAXValueAttribute as CFString) } ?? snapshot.text
+        if let element = snapshot.element, insertViaAccessibility(text, element: element, existing: before) {
+            return true
+        }
+        // Some fields apply the Accessibility write and still report failure. Pasting again would duplicate the reply.
+        if fieldAlreadyContains(text, element: snapshot.element, before: before) {
             return true
         }
 
-        let before = snapshot.element.flatMap { stringAttribute($0, kAXValueAttribute as CFString) } ?? snapshot.text
         guard insertViaPasteboard(text) else { return false }
 
         usleep(180_000)
@@ -135,6 +139,14 @@ enum AccessibilityBridge {
             } ?? front
         }
         return front
+    }
+
+    private static func fieldAlreadyContains(_ text: String, element: AXUIElement?, before: String?) -> Bool {
+        guard let element, let after = stringAttribute(element, kAXValueAttribute as CFString) else { return false }
+        if after == before { return false }
+        if after.contains(text) { return true }
+        if let before, after == before + text { return true }
+        return false
     }
 
     private static func insertViaAccessibility(_ text: String, element: AXUIElement, existing: String?) -> Bool {

@@ -1,56 +1,54 @@
 # yntrs Chief
 
-Εφαρμογή γραμμής μενού για macOS. Το ορατό όνομα είναι πάντα **yntrs Chief** στο μενού, στο παράθυρο ρυθμίσεων και στο Finder. Στη γραμμή μενού φαίνεται μόνο το εικονίδιο.
+A macOS menu-bar app whose visible name is exactly **yntrs Chief**. The menu bar itself shows only the icon. Menus, settings, alerts, and panel messages are in English.
 
-A macOS menu-bar app whose visible name is exactly **yntrs Chief**. The menu bar itself shows only the icon.
+## What it does
 
-## Τι κάνει
+1. The menu bar shows only the icon. The name **yntrs Chief** stays in the menu, the settings window, and Finder.
+2. Click Change, then press the key or mouse button you want. The app saves exactly that press, including a double or triple click if that is what you did. There are no menus for button or click count.
+3. When the cursor is in a text field, a long narrow listening panel with a small sound wave appears.
+4. After speech stops, the app waits 3 seconds and then sends. Enter sends immediately. Esc cancels and closes.
+5. If nothing was heard, the panel briefly says "No speech was heard." and closes. Copy is not offered.
+6. Whisper transcribes locally with `-l el` and translation off. The transcript is not shown or pasted.
+7. The request goes to the local `grok` CLI. Grok follows the spoken request and returns only the field text, in the language of the request unless you ask otherwise.
+8. If the original field is still focused, the reply is pasted once. If the cursor left the field and there is a real reply, the text stays in the panel with a Copy button.
+9. If Grok fails, nothing is pasted. If Grok does not answer within 60 seconds, the panel says "Grok did not answer." Esc stops a stuck call.
 
-1. Στη γραμμή μενού φαίνεται μόνο το εικονίδιο. Το όνομα **yntrs Chief** μένει στο μενού, στο παράθυρο ρυθμίσεων και στο Finder.
-2. Για την ενεργοποίηση πατάτε «Αλλαγή» και μετά το πλήκτρο ή το κουμπί που θέλετε. Καταγράφεται ακριβώς αυτό που πατήσατε, μαζί με διπλό ή τριπλό κλικ αν αυτό κάνατε. Δεν υπάρχουν μενού για κουμπί ή αριθμό κλικ.
-3. Όταν ο δρομέας είναι σε πεδίο κειμένου, εμφανίζεται μικρό παράθυρο ακρόασης με κύμα ήχου.
-4. Μετά τη σιωπή περιμένει 3 δευτερόλεπτα και μετά στέλνει. Το Enter στέλνει αμέσως. Το Esc ακυρώνει και κλείνει.
-5. Αν δεν ακουστεί ομιλία, εμφανίζεται σύντομα «Δεν ακούστηκε ομιλία.» και το παράθυρο κλείνει. Δεν εμφανίζεται κουμπί Αντιγραφή.
-6. Το Whisper μεταγράφει τοπικά με `-l el` και χωρίς μετάφραση. Η μεταγραφή δεν εμφανίζεται και δεν επικολλάται.
-7. Το αίτημα πηγαίνει στο τοπικό `grok`. Το Grok ακολουθεί ό,τι ζητήσατε και επιστρέφει μόνο το κείμενο για το πεδίο.
-8. Αν το αρχικό πεδίο είναι ακόμα ενεργό, το κείμενο επικολλάται αυτόματα. Αν ο δρομέας έφυγε και υπάρχει πραγματική απάντηση, το κείμενο μένει στο παράθυρο με κουμπί Αντιγραφή.
-9. Αν το Grok αποτύχει, δεν επικολλάται τίποτα. Αν δεν απαντήσει σε 60 δευτερόλεπτα, το παράθυρο λέει «Το Grok δεν απάντησε.» Το Esc σταματά μια κλήση που έχει κολλήσει.
+Default shortcut: `Control + Option + Space`.
 
-Προεπιλεγμένη συντόμευση: `Control + Option + Space`.
+## Requirements
 
-## Προαπαιτούμενα
+- macOS 14 or later
+- [Grok CLI](https://docs.grok.com/build/cli) installed and signed in: `grok login`
+- Local Whisper, one of:
+  - **whisper.cpp**: `brew install whisper-cpp` and a `.bin` model. If the model is at `~/whisper/ggml-large-v3.bin`, the app finds it.
+  - **openai-whisper**: `pip install openai-whisper` and optionally a model name such as `base`
 
-- macOS 14 ή νεότερο
-- [Grok CLI](https://docs.grok.com/build/cli) εγκατεστημένο και συνδεδεμένο: `grok login`
-- Τοπικό Whisper, ένα από τα δύο:
-  - **whisper.cpp**: `brew install whisper-cpp` και ένα μοντέλο `.bin`. Αν το μοντέλο είναι στο `~/whisper/ggml-large-v3.bin`, η εφαρμογή το βρίσκει μόνη της.
-  - **openai-whisper**: `pip install openai-whisper` και προαιρετικά όνομα μοντέλου όπως `base`
+The app looks automatically for:
+- `whisper-cli` on PATH and in `/opt/homebrew/bin`, `/usr/local/bin`
+- models in `~/whisper` and other common Whisper folders
+- `grok` first at `~/.grok/bin/grok` in the real home folder, then PATH and the login shell
 
-Η εφαρμογή ψάχνει αυτόματα:
-- `whisper-cli` στο PATH και στα `/opt/homebrew/bin`, `/usr/local/bin`
-- μοντέλα στο `~/whisper` και σε άλλους συνηθισμένους φακέλους Whisper
-- `grok` πρώτα στο `~/.grok/bin/grok` του πραγματικού φακέλου χρήστη, μετά στο PATH και στο κέλυφος σύνδεσης
+Paths in Settings are optional.
 
-Οι διαδρομές στις Ρυθμίσεις είναι προαιρετικές.
+The app does not call paid APIs and does not store secrets. It only uses local commands.
 
-Η εφαρμογή δεν καλεί πληρωμένα API και δεν αποθηκεύει μυστικά. Χρησιμοποιεί μόνο τοπικές εντολές.
+## Install without Xcode
 
-## Εγκατάσταση χωρίς Xcode
+Download `YntrsChief.app.zip`, unzip it, and open **yntrs Chief**. If macOS blocks it, right-click and choose Open.
 
-Κατεβάστε το `YntrsChief.app.zip`, αποσυμπιέστε και ανοίξτε το **yntrs Chief**. Αν το macOS το μπλοκάρει: δεξί κλικ → Άνοιγμα.
+After the first launch:
 
-Μετά το πρώτο άνοιγμα:
+1. Open **Settings…** from the menu-bar icon.
+2. Click Change, then press the trigger key or mouse button.
+3. On first launch the app asks whether it should open when the Mac starts. The same choice is in Settings.
+4. If the app does not find `grok`, Whisper, or the model, set the paths in Settings.
+5. Grant **Microphone** and **Accessibility**. If the app is missing from the Accessibility list, add **yntrs Chief** manually.
+6. Click a text field, press the trigger, and speak.
 
-1. Ανοίξτε **Ρυθμίσεις…** από το εικονίδιο της γραμμής μενού.
-2. Πατήστε «Αλλαγή» και μετά το πλήκτρο ή το κουμπί ενεργοποίησης.
-3. Στην πρώτη εκκίνηση η εφαρμογή ρωτά αν θέλετε να ανοίγει όταν ξεκινά ο Mac. Η ίδια επιλογή υπάρχει στις Ρυθμίσεις.
-4. Αν η εφαρμογή δεν βρει αυτόματα το `grok`, το Whisper ή το μοντέλο, δώστε τις διαδρομές στις Ρυθμίσεις.
-5. Χορηγήστε **Μικρόφωνο** και **Προσβασιμότητα**. Αν η εφαρμογή δεν εμφανίζεται στη λίστα Προσβασιμότητας, προσθέστε το **yntrs Chief** χειροκίνητα.
-6. Κάντε κλικ σε πεδίο κειμένου, πατήστε την ενεργοποίηση και μιλήστε.
+## Build from source
 
-## Κατασκευή από πηγαίο κώδικα
-
-Χρειάζονται Xcode 15+ ή Command Line Tools με Swift 5.9+.
+Needs Xcode 15+ or Command Line Tools with Swift 5.9+.
 
 ```bash
 git clone https://github.com/yntrs/yntrs-Chief.git
@@ -60,16 +58,16 @@ chmod +x scripts/build-app.sh
 open "dist/yntrs Chief.app"
 ```
 
-Ισοδύναμα:
+Equivalent:
 
 ```bash
 swift build -c release
 make app
 ```
 
-Το SwiftPM χτίζει το εκτελέσιμο `YntrsChief`. Το `scripts/build-app.sh` το τυλίγει σε `dist/yntrs Chief.app` με όνομα εμφάνισης **yntrs Chief** και `LSUIElement` ώστε να μην εμφανίζεται στο Dock.
+SwiftPM builds the `YntrsChief` executable. `scripts/build-app.sh` wraps it as `dist/yntrs Chief.app` with display name **yntrs Chief** and `LSUIElement` so it does not appear in the Dock.
 
-## Ανάπτυξη
+## Development
 
 ```bash
 swift test
@@ -77,7 +75,7 @@ swift build
 ./scripts/build-app.sh debug
 ```
 
-## Άδειες
+## Permissions
 
-- **Μικρόφωνο**: καταγραφή του αιτήματος. Η ηχογράφηση μένει στον Mac και μεταγράφεται τοπικά.
-- **Προσβασιμότητα**: ανάγνωση του εστιασμένου πεδίου, Enter/Esc, κουμπί ποντικιού, και εισαγωγή μόνο του κειμένου του Grok.
+- **Microphone**: records the request. Audio stays on the Mac and is transcribed locally.
+- **Accessibility**: reads the focused field, catches Enter and Esc, hears the mouse button, and inserts only the Grok reply.

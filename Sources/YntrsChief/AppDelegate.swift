@@ -133,7 +133,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let hosting = NSHostingController(rootView: view)
             let window = NSWindow(contentViewController: hosting)
             window.title = L10n.appName
-            window.representedURL = Bundle.main.bundleURL
             window.titleVisibility = .visible
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
             window.setContentSize(NSSize(width: 580, height: 680))

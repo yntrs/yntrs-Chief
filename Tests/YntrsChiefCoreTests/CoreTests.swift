@@ -24,7 +24,7 @@ final class GrokUsageParserTests: XCTestCase {
 
         let lines = GrokUsageParser.displayLines(for: usage!)
         XCTAssertTrue(lines.contains(where: { $0.contains("42,5%") || $0.contains("42.5%") }))
-        XCTAssertTrue(lines.contains(where: { $0.contains("εβδομαδιαία") }))
+        XCTAssertTrue(lines.contains(where: { $0.contains("weekly") }))
     }
 
     func testRejectsNonJSON() {
@@ -61,12 +61,12 @@ final class PromptBuilderTests: XCTestCase {
             transcript: "γράψε του ότι θα αργήσω",
             fieldText: "Πότε έρχεσαι;"
         )
-        XCTAssertTrue(prompt.contains("Επίστρεψε ΜΟΝΟ το κείμενο"))
-        XCTAssertTrue(prompt.contains("Ακολούθησε ακριβώς το προφορικό αίτημα"))
-        XCTAssertTrue(prompt.contains("μετάφραση"))
+        XCTAssertTrue(prompt.contains("Return ONLY the text"))
+        XCTAssertTrue(prompt.contains("Follow the user's spoken request exactly."))
+        XCTAssertTrue(prompt.contains("language of the request"))
+        XCTAssertFalse(prompt.contains("γράψε στα Ελληνικά"))
         XCTAssertTrue(prompt.contains("Πότε έρχεσαι;"))
         XCTAssertTrue(prompt.contains("γράψε του ότι θα αργήσω"))
-        XCTAssertFalse(prompt.contains("Μην αντιγράψεις αυτά που ειπώθηκαν"))
     }
 }
 

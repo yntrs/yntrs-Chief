@@ -71,11 +71,11 @@ public enum GrokUsageParser {
         )
     }
 
-    public static func displayLines(for usage: GrokUsage, locale: Locale = Locale(identifier: "el_GR")) -> [String] {
+    public static func displayLines(for usage: GrokUsage, locale: Locale = Locale(identifier: "en_US")) -> [String] {
         var lines: [String] = []
         if let percent = usage.usedPercent {
             let formatted = formatPercent(percent, locale: locale)
-            lines.append("Χρήση Grok: \(formatted)")
+            lines.append("Grok usage: \(formatted)")
         }
         var meta: [String] = []
         if let plan = usage.plan, !plan.isEmpty {
@@ -92,10 +92,10 @@ public enum GrokUsageParser {
             formatter.locale = locale
             formatter.dateStyle = .medium
             formatter.timeStyle = .short
-            lines.append("Επαναφορά: \(formatter.string(from: resetsAt))")
+            lines.append("Resets: \(formatter.string(from: resetsAt))")
         }
         if let partial = usage.partialFailure, !partial.isEmpty {
-            lines.append("Μερική αποτυχία χρήσης")
+            lines.append("Partial usage failure")
         }
         return lines
     }
@@ -128,8 +128,8 @@ public enum GrokUsageParser {
 
     private static func periodLabel(_ period: String) -> String {
         switch period.lowercased() {
-        case "weekly": return "εβδομαδιαία"
-        case "monthly": return "μηνιαία"
+        case "weekly": return "weekly"
+        case "monthly": return "monthly"
         default: return period
         }
     }

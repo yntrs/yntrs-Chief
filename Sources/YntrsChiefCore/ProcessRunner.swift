@@ -20,8 +20,8 @@ public enum ProcessRunnerError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .timedOut: return "Η εντολή έληξε χρονικά."
-        case .cancelled: return "Η εντολή ακυρώθηκε."
+        case .timedOut: return "The command timed out."
+        case .cancelled: return "The command was cancelled."
         case .launchFailed(let message): return message
         }
     }

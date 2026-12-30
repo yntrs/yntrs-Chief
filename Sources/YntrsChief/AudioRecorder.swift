@@ -9,8 +9,8 @@ enum AudioRecorderError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .permissionDenied: return L10n.panelNeedMic
-        case .failedToStart: return "Αποτυχία έναρξης ηχογράφησης."
-        case .notRecording: return "Δεν υπάρχει ενεργή ηχογράφηση."
+        case .failedToStart: return "Could not start recording."
+        case .notRecording: return "No recording is active."
         }
     }
 }

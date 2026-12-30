@@ -81,6 +81,18 @@ struct HotKeyShortcut: Equatable, Codable {
         case kVK_ANSI_7: return "7"
         case kVK_ANSI_8: return "8"
         case kVK_ANSI_9: return "9"
+        case kVK_F1: return "F1"
+        case kVK_F2: return "F2"
+        case kVK_F3: return "F3"
+        case kVK_F4: return "F4"
+        case kVK_F5: return "F5"
+        case kVK_F6: return "F6"
+        case kVK_F7: return "F7"
+        case kVK_F8: return "F8"
+        case kVK_F9: return "F9"
+        case kVK_F10: return "F10"
+        case kVK_F11: return "F11"
+        case kVK_F12: return "F12"
         default: return "Key\(keyCode)"
         }
     }
@@ -197,9 +209,9 @@ enum CapturedTrigger: Equatable, Codable {
         case .mouse(let button, let clickCount):
             let clicks: String
             switch clickCount {
-            case 2: clicks = "Διπλό κλικ"
-            case 3: clicks = "Τριπλό κλικ"
-            default: clicks = "Κλικ"
+            case 2: clicks = "Double-click"
+            case 3: clicks = "Triple-click"
+            default: clicks = "Click"
             }
             return "\(clicks) · \(Self.mouseName(button))"
         }
@@ -207,12 +219,12 @@ enum CapturedTrigger: Equatable, Codable {
 
     private static func mouseName(_ button: Int) -> String {
         switch button {
-        case 0: return "αριστερό κουμπί"
-        case 1: return "δεξί κουμπί"
-        case 2: return "μεσαίο κουμπί"
-        case 3: return "πίσω κουμπί"
-        case 4: return "εμπρός κουμπί"
-        default: return "κουμπί \(button + 1)"
+        case 0: return "left button"
+        case 1: return "right button"
+        case 2: return "middle button"
+        case 3: return "back button"
+        case 4: return "forward button"
+        default: return "button \(button + 1)"
         }
     }
 }

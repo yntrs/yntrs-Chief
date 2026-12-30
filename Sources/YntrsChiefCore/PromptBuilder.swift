@@ -6,27 +6,27 @@ public enum PromptBuilder {
         let existing = fieldText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
         var sections: [String] = [
-            "Ακολούθησε ακριβώς το προφορικό αίτημα του χρήστη.",
-            "Ο χρήστης μπορεί να ζητήσει οτιδήποτε: μετάφραση, υπολογισμό και να γραφτεί το αποτέλεσμα, αναζήτηση πληροφορίας και να γραφτεί, να γραφτεί αυτό που είπε στα Αγγλικά, απάντηση, συνέχιση κειμένου, ή οτιδήποτε άλλο.",
-            "Μην περιορίζεσαι σε σύνθεση απάντησης.",
+            "Follow the user's spoken request exactly.",
+            "The user may ask for anything: a translation, a calculation written into the field, a fact, English text, an answer, a continuation, or anything else.",
+            "Do not limit yourself to composing a reply.",
             "",
-            "Κανόνες:",
-            "- Επίστρεψε ΜΟΝΟ το κείμενο που πρέπει να μπει στο εστιασμένο πεδίο.",
-            "- Χωρίς εισαγωγικά, χωρίς επεξηγήσεις, χωρίς markdown, χωρίς πρόθεμα.",
-            "- Αν ο χρήστης ζήτησε συγκεκριμένη γλώσσα ή μορφή, ακολούθησέ την. Αλλιώς γράψε στα Ελληνικά.",
-            "- Αν το πεδίο έχει ήδη κείμενο, χρησιμοποίησέ το ως πλαίσιο όταν αυτό βοηθά το αίτημα.",
+            "Rules:",
+            "- Return ONLY the text that should go into the focused field.",
+            "- No quotes, no explanations, no markdown, no prefix.",
+            "- If the user asked for a specific language or format, follow that. Otherwise answer in the language of the request.",
+            "- If the field already has text, use it as context when that helps the request.",
             ""
         ]
 
         if existing.isEmpty {
-            sections.append("Κείμενο ήδη στο πεδίο: (κενό ή μη αναγνώσιμο)")
+            sections.append("Text already in the field: (empty or unreadable)")
         } else {
-            sections.append("Κείμενο ήδη στο πεδίο:")
+            sections.append("Text already in the field:")
             sections.append(existing)
         }
 
         sections.append("")
-        sections.append("Προφορικό αίτημα χρήστη:")
+        sections.append("Spoken request:")
         sections.append(spoken)
         return sections.joined(separator: "\n")
     }

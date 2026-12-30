@@ -51,9 +51,11 @@ struct SettingsView: View {
                 Text(capturingTrigger ? L10n.triggerCaptureHelp : L10n.shortcutHelp)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text(L10n.shortcutDefaultHint)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if settings.trigger == .keyboard(.default) {
+                    Text(L10n.shortcutDefaultHint)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 TriggerCaptureView(isCapturing: $capturingTrigger) { trigger in
                     settings.trigger = trigger
                     capturingTrigger = false
@@ -266,9 +268,11 @@ private struct TriggerCaptureView: NSViewRepresentable {
         var onCancel: (() -> Void)?
         private var capturing = false
         private var localMonitor: Any?
+        private var globalMonitor: Any?
         private var pendingButton: Int?
         private var pendingClicks = 1
         private var clickTimer: Timer?
+        private var ignoreUntil = Date.distantPast
 
         override var acceptsFirstResponder: Bool { true }
 
@@ -278,6 +282,8 @@ private struct TriggerCaptureView: NSViewRepresentable {
             if value {
                 pendingClicks = 0
                 pendingButton = nil
+                // The Change click must not become the trigger.
+                ignoreUntil = Date().addingTimeInterval(0.25)
                 startMonitors()
             } else {
                 stopMonitors()
@@ -294,14 +300,25 @@ private struct TriggerCaptureView: NSViewRepresentable {
 
         private func startMonitors() {
             stopMonitors()
-            localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            let mask: NSEvent.EventTypeMask = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+            localMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
                 guard let self, self.capturing else { return event }
+                if Date() < self.ignoreUntil { return event }
                 if event.type == .keyDown {
                     self.handleKey(event)
                     return nil
                 }
                 self.handleMouse(event)
                 return nil
+            }
+            // A press outside the settings window never reaches the local monitor.
+            globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
+                guard let self, self.capturing, Date() >= self.ignoreUntil else { return }
+                if event.type == .keyDown {
+                    self.handleKey(event)
+                } else {
+                    self.handleMouse(event)
+                }
             }
         }
 
@@ -312,6 +329,10 @@ private struct TriggerCaptureView: NSViewRepresentable {
             if let localMonitor {
                 NSEvent.removeMonitor(localMonitor)
                 self.localMonitor = nil
+            }
+            if let globalMonitor {
+                NSEvent.removeMonitor(globalMonitor)
+                self.globalMonitor = nil
             }
         }
 
