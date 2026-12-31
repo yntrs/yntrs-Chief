@@ -51,7 +51,7 @@ enum L10n {
     2. Press the key or mouse button you saved. A listening panel with a sound wave appears.
     3. Say what you want: a translation, a calculation, a fact, English text, or anything else.
     4. Speak. A short pause does not stop listening. When you finish, the app waits 3 seconds and sends. Enter sends immediately. Esc cancels.
-    5. The panel says the text was inserted only after the focused field contains the reply. If it does not, the reply stays in the panel with a Copy button.
+    5. A click outside does not close the panel while it is listening or working. Esc cancels. The panel says the text was inserted only after the focused field contains the reply. If the cursor is not in a text field, the reply stays in the panel with a Copy button.
     """
 
     static let panelListening = "Listening…"

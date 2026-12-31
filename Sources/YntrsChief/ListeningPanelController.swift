@@ -17,6 +17,8 @@ final class ListeningPanelController {
     private var panel: NSPanel?
     private var applyingFrame = false
     private var moveObserver: NSObjectProtocol?
+    private var resignObserver: NSObjectProtocol?
+    private var keepsVisible = false
     let model = ListeningPanelModel()
 
     private enum Keys {
@@ -35,7 +37,7 @@ final class ListeningPanelController {
         ensurePanel()
         resizePanel()
         positionPanel()
-        panel?.orderFrontRegardless()
+        presentPanel()
     }
 
     func showNotice(_ status: String, isError: Bool = true) {
@@ -48,7 +50,7 @@ final class ListeningPanelController {
         ensurePanel()
         resizePanel()
         positionPanel()
-        panel?.orderFrontRegardless()
+        presentPanel()
     }
 
     func update(status: String, isError: Bool = false, listening: Bool = false) {
@@ -61,22 +63,28 @@ final class ListeningPanelController {
             model.showsCopy = false
         }
         resizePanel()
-        panel?.orderFrontRegardless()
+        presentPanel()
     }
 
     func relinquishKey() {
         panel?.resignKey()
     }
 
-    func showCopyableReply(_ text: String) {
-        model.status = L10n.panelInsertFailed
+    /// A click in another app deactivates yntrs Chief. The panel must stay up while work continues.
+    func keepVisibleIfNeeded() {
+        guard keepsVisible else { return }
+        panel?.orderFrontRegardless()
+    }
+
+    func showCopyableReply(_ text: String, fieldMissing: Bool = false) {
+        model.status = fieldMissing ? L10n.panelCopyHint : L10n.panelInsertFailed
         model.hint = ""
         model.isError = false
         model.isListening = false
         model.replyText = text
         model.showsCopy = true
         resizePanel()
-        panel?.makeKeyAndOrderFront(nil)
+        presentPanel(makeKey: true)
     }
 
     func markCopied() {
@@ -94,7 +102,16 @@ final class ListeningPanelController {
     }
 
     func hide() {
+        keepsVisible = false
         panel?.orderOut(nil)
+    }
+
+    private func presentPanel(makeKey: Bool = false) {
+        keepsVisible = true
+        if makeKey {
+            panel?.makeKeyAndOrderFront(nil)
+        }
+        panel?.orderFrontRegardless()
     }
 
     private func ensurePanel() {
@@ -107,9 +124,17 @@ final class ListeningPanelController {
         )
         panel.isFloatingPanel = true
         panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        // `.transient` hides the panel when another app becomes active. A click outside must not close it.
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isMovableByWindowBackground = true
         panel.hidesOnDeactivate = false
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.keepVisibleIfNeeded()
+        }
         panel.becomesKeyOnlyIfNeeded = false
         panel.backgroundColor = .clear
         panel.isOpaque = false

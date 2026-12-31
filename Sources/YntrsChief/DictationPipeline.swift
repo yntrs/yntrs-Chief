@@ -46,6 +46,11 @@ final class DictationPipeline {
         let now = Date()
         if now.timeIntervalSince(lastTriggerAt) < 0.45 { return }
         lastTriggerAt = now
+        // The saved trigger can be a mouse click. A click outside the panel is that
+        // same click, and it must not send, cancel, or hide a job that is already running.
+        if case .mouse = settings.trigger, phase != .idle {
+            return
+        }
         switch phase {
         case .idle:
             startListening()
@@ -182,9 +187,14 @@ final class DictationPipeline {
 
                 guard !self.pasteCommitted else { return }
                 self.pasteCommitted = true
-                let original = field ?? FocusedFieldSnapshot(app: nil, element: nil, text: nil, isTextField: false)
                 self.panel.relinquishKey()
-                if AccessibilityBridge.insert(cleaned, into: original) {
+                let current = AccessibilityBridge.snapshotFocusedField()
+                // A click outside can leave the cursor off the field. Keep the reply for Copy.
+                if current.presence == .notText {
+                    self.showCopyFallback(cleaned, fieldMissing: true)
+                    return
+                }
+                if AccessibilityBridge.insert(cleaned, into: current) {
                     self.panel.update(status: L10n.panelDone)
                     try? await Task.sleep(nanoseconds: 350_000_000)
                     guard self.sessionID == session else { return }
@@ -226,7 +236,7 @@ final class DictationPipeline {
         }
     }
 
-    private func showCopyFallback(_ reply: String) {
+    private func showCopyFallback(_ reply: String, fieldMissing: Bool = false) {
         let cleaned = reply.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else {
             showNothingHeard()
@@ -235,7 +245,7 @@ final class DictationPipeline {
         pendingCopyText = cleaned
         phase = .awaitingCopy
         setSwallowEnter(false)
-        panel.showCopyableReply(cleaned)
+        panel.showCopyableReply(cleaned, fieldMissing: fieldMissing)
         startKeyMonitor()
     }
 
@@ -244,12 +254,6 @@ final class DictationPipeline {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(pendingCopyText, forType: .string)
         panel.markCopied()
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 700_000_000)
-            if self.phase == .awaitingCopy {
-                self.finishIdle()
-            }
-        }
     }
 
     private func startMeters() {
