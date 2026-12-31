@@ -48,20 +48,37 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
         return url
     }
 
+    struct MeterSample {
+        var average: Float
+        var peak: Float
+        var level: Float
+    }
+
     func currentLevel() -> Float {
-        guard let recorder, recorder.isRecording else { return 0 }
-        recorder.updateMeters()
-        let power = recorder.averagePower(forChannel: 0)
-        let minDb: Float = -50
-        if power < minDb { return 0 }
-        if power >= 0 { return 1 }
-        return (power - minDb) / -minDb
+        sample().level
     }
 
     func averagePower() -> Float {
-        guard let recorder, recorder.isRecording else { return -160 }
+        sample().average
+    }
+
+    func sample() -> MeterSample {
+        guard let recorder, recorder.isRecording else {
+            return MeterSample(average: -160, peak: -160, level: 0)
+        }
         recorder.updateMeters()
-        return recorder.averagePower(forChannel: 0)
+        let average = recorder.averagePower(forChannel: 0)
+        let peak = recorder.peakPower(forChannel: 0)
+        let minDb: Float = -50
+        let level: Float
+        if average < minDb {
+            level = 0
+        } else if average >= 0 {
+            level = 1
+        } else {
+            level = (average - minDb) / -minDb
+        }
+        return MeterSample(average: average, peak: peak, level: level)
     }
 
     func stop() throws -> URL {

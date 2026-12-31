@@ -50,8 +50,8 @@ enum L10n {
     1. Put the cursor in a text field.
     2. Press the key or mouse button you saved. A listening panel with a sound wave appears.
     3. Say what you want: a translation, a calculation, a fact, English text, or anything else.
-    4. Stop speaking. After 3 seconds of silence the request is sent. Enter sends immediately. Esc cancels.
-    5. If the original field is still focused, only the Grok reply is inserted. Otherwise the reply stays in the panel with a Copy button.
+    4. Speak. A short pause does not stop listening. When you finish, the app waits 3 seconds and sends. Enter sends immediately. Esc cancels.
+    5. The panel says the text was inserted only after the focused field contains the reply. If it does not, the reply stays in the panel with a Copy button.
     """
 
     static let panelListening = "Listening…"

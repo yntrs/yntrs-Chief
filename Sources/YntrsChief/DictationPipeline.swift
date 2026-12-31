@@ -23,8 +23,7 @@ final class DictationPipeline {
     private var localKeyMonitor: Any?
     private var escapeTap: CFMachPort?
     private var escapeTapSource: CFRunLoopSource?
-    private var heardSpeech = false
-    private var lastSpeechAt = Date()
+    private var speechEnd = SpeechEndDetector()
     private var recordingStartedAt = Date()
     private var pendingCopyText: String?
     private var sessionID = UUID()
@@ -115,8 +114,7 @@ final class DictationPipeline {
 
         phase = .listening
         setSwallowEnter(true)
-        heardSpeech = false
-        lastSpeechAt = Date()
+        speechEnd.reset()
         recordingStartedAt = Date()
         pendingCopyText = nil
         panel.showListening()
@@ -128,7 +126,7 @@ final class DictationPipeline {
         guard phase == .listening else { return }
         stopMeters()
 
-        if !heardSpeech {
+        if !speechEnd.heardSpeech {
             recorder.cancel()
             showNothingHeard()
             return
@@ -181,6 +179,7 @@ final class DictationPipeline {
                 guard !self.pasteCommitted else { return }
                 self.pasteCommitted = true
                 let original = field ?? FocusedFieldSnapshot(app: nil, element: nil, text: nil, isTextField: false)
+                self.panel.relinquishKey()
                 if AccessibilityBridge.insert(cleaned, into: original) {
                     self.panel.update(status: L10n.panelDone)
                     try? await Task.sleep(nanoseconds: 350_000_000)
@@ -266,27 +265,19 @@ final class DictationPipeline {
 
     private func tickMeter() {
         guard phase == .listening else { return }
-        let level = recorder.currentLevel()
-        panel.pushLevel(level)
+        let sample = recorder.sample()
+        panel.pushLevel(sample.level)
 
-        let power = recorder.averagePower()
         let now = Date()
-        if power > -32 {
-            heardSpeech = true
-            lastSpeechAt = now
-        }
+        speechEnd.observe(average: sample.average, peak: sample.peak, at: now)
 
-        if heardSpeech, now.timeIntervalSince(lastSpeechAt) >= 3.0 {
+        if speechEnd.shouldSend(at: now, startedAt: recordingStartedAt) {
             finishAndSend()
             return
         }
-        if now.timeIntervalSince(recordingStartedAt) >= 45 {
-            if heardSpeech {
-                finishAndSend()
-            } else {
-                recorder.cancel()
-                showNothingHeard()
-            }
+        if speechEnd.shouldGiveUpNoSpeech(at: now, startedAt: recordingStartedAt) {
+            recorder.cancel()
+            showNothingHeard()
         }
     }
 

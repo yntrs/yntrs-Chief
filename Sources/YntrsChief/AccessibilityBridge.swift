@@ -61,9 +61,7 @@ enum AccessibilityBridge {
     }
 
     static func insert(_ text: String, into snapshot: FocusedFieldSnapshot) -> Bool {
-        if let app = snapshot.app {
-            app.activate()
-        }
+        restoreFocus(snapshot)
 
         var target = snapshot
         if target.element == nil || target.presence != .text {
@@ -73,31 +71,22 @@ enum AccessibilityBridge {
             }
         }
 
-        let before = target.element.flatMap { stringAttribute($0, kAXValueAttribute as CFString) } ?? target.text
-        if let element = target.element, insertViaAccessibility(text, element: element, existing: before) {
-            return true
-        }
-        // Some fields apply the Accessibility write and still report failure. Pasting again would duplicate the reply.
-        if fieldAlreadyContains(text, element: target.element, before: before) {
+        let before = readableValue(of: target)
+        if replyLanded(text, in: target) {
             return true
         }
 
-        guard insertViaPasteboard(text) else { return false }
-
-        usleep(180_000)
-        if let element = target.element,
-           let after = stringAttribute(element, kAXValueAttribute as CFString) {
-            if after != before { return true }
-            if after.contains(text) { return true }
-            return false
+        if let element = target.element {
+            _ = insertViaAccessibility(text, element: element, existing: before)
+            if waitForReply(text, in: target) {
+                return true
+            }
         }
 
-        // Secure or web fields may not expose a value. If the original app is frontmost, keep the paste.
-        let app = target.app ?? snapshot.app
-        if let app, app.isActive || NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier {
-            return true
-        }
-        return NSWorkspace.shared.frontmostApplication?.processIdentifier == app?.processIdentifier
+        // Accessibility can report success and leave a web field unchanged. Paste only when the reply is still missing.
+        restoreFocus(target)
+        guard insertViaPasteboard(text, pid: (target.app ?? snapshot.app)?.processIdentifier) else { return false }
+        return waitForReply(text, in: target)
     }
 
     private static func snapshot(in app: NSRunningApplication?) -> FocusedFieldSnapshot? {
@@ -243,12 +232,39 @@ enum AccessibilityBridge {
         return front
     }
 
-    private static func fieldAlreadyContains(_ text: String, element: AXUIElement?, before: String?) -> Bool {
-        guard let element, let after = stringAttribute(element, kAXValueAttribute as CFString) else { return false }
-        if after == before { return false }
-        if after.contains(text) { return true }
-        if let before, after == before + text { return true }
+    private static func restoreFocus(_ snapshot: FocusedFieldSnapshot) {
+        snapshot.app?.activate()
+        if let element = snapshot.element {
+            AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        }
+        usleep(80_000)
+    }
+
+    private static func readableValue(of snapshot: FocusedFieldSnapshot) -> String? {
+        if let element = snapshot.element, let value = stringAttribute(element, kAXValueAttribute as CFString) {
+            return value
+        }
+        return snapshot.text
+    }
+
+    /// Confirms the focused field, not a different control that happened to accept a write.
+    private static func replyLanded(_ text: String, in snapshot: FocusedFieldSnapshot) -> Bool {
+        let focused = snapshotFocusedField()
+        if let focusedText = readableValue(of: focused) {
+            return PasteConfirmation.fieldContainsReply(after: focusedText, reply: text)
+        }
+        if let snapshotText = readableValue(of: snapshot) {
+            return PasteConfirmation.fieldContainsReply(after: snapshotText, reply: text)
+        }
         return false
+    }
+
+    private static func waitForReply(_ text: String, in snapshot: FocusedFieldSnapshot) -> Bool {
+        for _ in 0..<12 {
+            if replyLanded(text, in: snapshot) { return true }
+            usleep(80_000)
+        }
+        return replyLanded(text, in: snapshot)
     }
 
     private static func insertViaAccessibility(_ text: String, element: AXUIElement, existing: String?) -> Bool {
@@ -287,7 +303,7 @@ enum AccessibilityBridge {
         return false
     }
 
-    private static func insertViaPasteboard(_ text: String) -> Bool {
+    private static func insertViaPasteboard(_ text: String, pid: pid_t?) -> Bool {
         let pasteboard = NSPasteboard.general
         let previous = pasteboard.string(forType: .string)
         pasteboard.clearContents()
@@ -298,10 +314,16 @@ enum AccessibilityBridge {
         let keyUp = CGEvent(keyboardEventSource: source, virtualKey: 0x09, keyDown: false)
         keyDown?.flags = .maskCommand
         keyUp?.flags = .maskCommand
-        keyDown?.post(tap: .cghidEventTap)
-        keyUp?.post(tap: .cghidEventTap)
+        if let pid {
+            keyDown?.postToPid(pid)
+            keyUp?.postToPid(pid)
+        } else {
+            keyDown?.post(tap: .cghidEventTap)
+            keyUp?.post(tap: .cghidEventTap)
+        }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+        // Keep the reply on the pasteboard until the target app has had time to read it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
             pasteboard.clearContents()
             if let previous {
                 pasteboard.setString(previous, forType: .string)
@@ -325,8 +347,10 @@ enum AccessibilityBridge {
     private static func stringAttribute(_ element: AXUIElement, _ attribute: CFString) -> String? {
         var value: CFTypeRef?
         let status = AXUIElementCopyAttributeValue(element, attribute, &value)
-        guard status == .success else { return nil }
-        return value as? String
+        guard status == .success, let value else { return nil }
+        if let string = value as? String { return string }
+        if let attributed = value as? NSAttributedString { return attributed.string }
+        return nil
     }
 
     private static func boolAttribute(_ element: AXUIElement, _ attribute: CFString) -> Bool? {

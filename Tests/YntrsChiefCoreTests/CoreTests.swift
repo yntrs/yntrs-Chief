@@ -399,3 +399,74 @@ final class CLILocatorTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
     }
 }
+
+final class PasteConfirmationTests: XCTestCase {
+    func testConfirmsOnlyWhenTheFieldContainsTheReply() {
+        XCTAssertTrue(PasteConfirmation.fieldContainsReply(after: "Καλημέρα, θα είμαι εκεί.", reply: "Καλημέρα, θα είμαι εκεί."))
+        XCTAssertTrue(PasteConfirmation.fieldContainsReply(after: "Σημείωση: Καλημέρα", reply: "Καλημέρα"))
+        XCTAssertFalse(PasteConfirmation.fieldContainsReply(after: "", reply: "Καλημέρα"))
+        XCTAssertFalse(PasteConfirmation.fieldContainsReply(after: "Κάτι άλλο", reply: "Καλημέρα"))
+        XCTAssertFalse(PasteConfirmation.fieldContainsReply(after: nil, reply: "Καλημέρα"))
+    }
+
+    func testChangedFieldWithoutTheReplyIsNotSuccess() {
+        XCTAssertFalse(PasteConfirmation.fieldContainsReply(after: "typed something else", reply: "the Grok reply"))
+    }
+
+    func testIgnoresWhitespaceDifferences() {
+        XCTAssertTrue(PasteConfirmation.fieldContainsReply(after: "Καλημέρα,\nθα είμαι εκεί.", reply: "Καλημέρα, θα είμαι εκεί."))
+    }
+}
+
+final class SpeechEndDetectorTests: XCTestCase {
+    func testQuietSpeechKeepsListening() {
+        var detector = SpeechEndDetector()
+        let start = Date()
+        detector.observe(average: -28, peak: -20, at: start)
+        // Below the old -32 cutoff, but still speech once talking has started.
+        let quietSpeech = start.addingTimeInterval(0.4)
+        detector.observe(average: -36, peak: -30, at: quietSpeech)
+        XCTAssertTrue(detector.heardSpeech)
+        XCTAssertEqual(detector.lastSpeechAt, quietSpeech)
+        XCTAssertTrue(detector.isStillSpeaking(at: start.addingTimeInterval(0.5)))
+        XCTAssertFalse(detector.shouldSend(at: start.addingTimeInterval(3.2), startedAt: start))
+    }
+
+    func testBreathDoesNotEndTheRecording() {
+        var detector = SpeechEndDetector()
+        let start = Date()
+        detector.observe(average: -22, peak: -16, at: start)
+        detector.observe(average: -55, peak: -50, at: start.addingTimeInterval(0.4))
+        XCTAssertTrue(detector.isStillSpeaking(at: start.addingTimeInterval(0.7)))
+        XCTAssertFalse(detector.shouldSend(at: start.addingTimeInterval(0.7), startedAt: start))
+        detector.observe(average: -24, peak: -18, at: start.addingTimeInterval(0.8))
+        XCTAssertFalse(detector.shouldSend(at: start.addingTimeInterval(3.5), startedAt: start))
+    }
+
+    func testMidSentencePauseDoesNotSend() {
+        var detector = SpeechEndDetector()
+        let start = Date()
+        detector.observe(average: -22, peak: -16, at: start)
+        let pause = start.addingTimeInterval(2.0)
+        XCTAssertFalse(detector.shouldSend(at: pause, startedAt: start))
+        detector.observe(average: -26, peak: -18, at: pause)
+        XCTAssertFalse(detector.shouldSend(at: pause.addingTimeInterval(3.0), startedAt: start))
+    }
+
+    func testWaitsTheExistingPauseAfterSpeechFinishes() {
+        var detector = SpeechEndDetector()
+        let start = Date()
+        detector.observe(average: -22, peak: -16, at: start)
+        XCTAssertFalse(detector.shouldSend(at: start.addingTimeInterval(1.6), startedAt: start))
+        XCTAssertFalse(detector.shouldSend(at: start.addingTimeInterval(4.5), startedAt: start))
+        XCTAssertTrue(detector.shouldSend(at: start.addingTimeInterval(4.6), startedAt: start))
+    }
+
+    func testDoesNotCutOffSpeechAtTheOldFortyFiveSecondLimit() {
+        var detector = SpeechEndDetector()
+        let start = Date()
+        detector.observe(average: -22, peak: -16, at: start.addingTimeInterval(44.8))
+        XCTAssertFalse(detector.shouldSend(at: start.addingTimeInterval(45.0), startedAt: start))
+        XCTAssertTrue(detector.isStillSpeaking(at: start.addingTimeInterval(45.2)))
+    }
+}

@@ -64,8 +64,12 @@ final class ListeningPanelController {
         panel?.orderFrontRegardless()
     }
 
+    func relinquishKey() {
+        panel?.resignKey()
+    }
+
     func showCopyableReply(_ text: String) {
-        model.status = L10n.panelCopyHint
+        model.status = L10n.panelInsertFailed
         model.hint = ""
         model.isError = false
         model.isListening = false
