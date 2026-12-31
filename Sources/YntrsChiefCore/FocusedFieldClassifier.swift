@@ -1,5 +1,11 @@
 import Foundation
 
+public enum FieldPresence: Equatable {
+    case text
+    case notText
+    case uncertain
+}
+
 public enum FocusedFieldClassifier {
     public static let textRoles: Set<String> = [
         "AXTextField",
@@ -9,6 +15,7 @@ public enum FocusedFieldClassifier {
         "AXSecureTextField"
     ]
 
+    /// Controls that are clearly not a place to type.
     public static let rejectedRoles: Set<String> = [
         "AXButton",
         "AXCheckBox",
@@ -17,20 +24,12 @@ public enum FocusedFieldClassifier {
         "AXMenuItem",
         "AXMenuBar",
         "AXMenuBarItem",
-        "AXWindow",
-        "AXApplication",
         "AXToolbar",
         "AXSlider",
         "AXScrollBar",
         "AXImage",
         "AXStaticText",
         "AXLink",
-        "AXTabGroup",
-        "AXList",
-        "AXTable",
-        "AXOutline",
-        "AXRow",
-        "AXCell",
         "AXPopUpButton",
         "AXDisclosureTriangle"
     ]
@@ -44,37 +43,61 @@ public enum FocusedFieldClassifier {
         hasStringValue: Bool,
         hasInsertionPoint: Bool
     ) -> Bool {
-        if let role, textRoles.contains(role) { return true }
+        presence(
+            role: role,
+            subrole: subrole,
+            roleDescription: roleDescription,
+            editable: editable,
+            hasSelectedTextRange: hasSelectedTextRange,
+            hasStringValue: hasStringValue,
+            hasInsertionPoint: hasInsertionPoint
+        ) == .text
+    }
+
+    public static func presence(
+        role: String?,
+        subrole: String?,
+        roleDescription: String?,
+        editable: Bool?,
+        hasSelectedTextRange: Bool,
+        hasStringValue: Bool,
+        hasInsertionPoint: Bool
+    ) -> FieldPresence {
+        if let role, textRoles.contains(role) { return .text }
         if let subrole, textRoles.contains(subrole) || subrole == "AXSecureTextField" || subrole == "AXSearchField" {
-            return true
+            return .text
         }
-        if editable == true { return true }
-        if hasInsertionPoint { return true }
-
-        if let role, rejectedRoles.contains(role) {
-            return false
-        }
-
-        if hasSelectedTextRange && hasStringValue {
-            return true
-        }
+        if editable == true { return .text }
+        if hasInsertionPoint { return .text }
 
         if let description = roleDescription?.lowercased() {
             let markers = [
                 "text field",
                 "text area",
+                "text entry",
                 "textarea",
                 "search field",
                 "secure text",
+                "editable text",
                 "πεδίο κειμένου",
                 "περιοχή κειμένου",
                 "combo box"
             ]
             if markers.contains(where: { description.contains($0) }) {
-                return true
+                return .text
             }
         }
 
-        return false
+        if hasSelectedTextRange && hasStringValue && editable != false {
+            return .text
+        }
+
+        if let role, rejectedRoles.contains(role), editable != true, !hasInsertionPoint {
+            return .notText
+        }
+
+        // Web areas, groups, windows, and missing roles are common for X, browsers, and chat apps.
+        // Those are uncertain: the cursor can already be in a field the tree has not exposed yet.
+        return .uncertain
     }
 }

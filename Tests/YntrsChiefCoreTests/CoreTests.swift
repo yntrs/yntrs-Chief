@@ -145,6 +145,42 @@ final class WhisperCommandTests: XCTestCase {
             hasStringValue: false,
             hasInsertionPoint: false
         ))
+        XCTAssertEqual(
+            FocusedFieldClassifier.presence(
+                role: "AXButton",
+                subrole: nil,
+                roleDescription: "button",
+                editable: false,
+                hasSelectedTextRange: false,
+                hasStringValue: false,
+                hasInsertionPoint: false
+            ),
+            .notText
+        )
+        XCTAssertEqual(
+            FocusedFieldClassifier.presence(
+                role: "AXWebArea",
+                subrole: nil,
+                roleDescription: nil,
+                editable: nil,
+                hasSelectedTextRange: false,
+                hasStringValue: false,
+                hasInsertionPoint: false
+            ),
+            .uncertain
+        )
+        XCTAssertEqual(
+            FocusedFieldClassifier.presence(
+                role: "AXGroup",
+                subrole: nil,
+                roleDescription: "text entry area",
+                editable: nil,
+                hasSelectedTextRange: true,
+                hasStringValue: true,
+                hasInsertionPoint: false
+            ),
+            .text
+        )
     }
 
     func testPanelFallsBackWhenSavedSpotIsOffScreen() {

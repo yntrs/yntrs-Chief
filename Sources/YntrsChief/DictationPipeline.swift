@@ -30,6 +30,10 @@ final class DictationPipeline {
     private var sessionID = UUID()
     private var lastTriggerAt = Date.distantPast
     private var pasteCommitted = false
+    private let keyStateLock = NSLock()
+    private var swallowEnter = false
+    private var swallowedEnterDown = false
+    private var swallowedEscapeDown = false
 
     init(settings: SettingsStore, panel: ListeningPanelController) {
         self.settings = settings
@@ -65,6 +69,7 @@ final class DictationPipeline {
         snapshot = nil
         pendingCopyText = nil
         phase = .idle
+        setSwallowEnter(false)
         panel.hide()
     }
 
@@ -80,7 +85,9 @@ final class DictationPipeline {
         }
 
         let field = AccessibilityBridge.snapshotFocusedField()
-        guard field.isTextField else {
+        // Refuse only when the focused control is clearly not a text field.
+        // Web and Electron fields are often uncertain, and the cursor is already there.
+        guard field.presence != .notText else {
             showTransientError(L10n.panelNeedField)
             return
         }
@@ -107,6 +114,7 @@ final class DictationPipeline {
         }
 
         phase = .listening
+        setSwallowEnter(true)
         heardSpeech = false
         lastSpeechAt = Date()
         recordingStartedAt = Date()
@@ -127,6 +135,7 @@ final class DictationPipeline {
         }
 
         phase = .working
+        setSwallowEnter(true)
         pasteCommitted = false
         let session = UUID()
         sessionID = session
@@ -202,6 +211,7 @@ final class DictationPipeline {
         audioURL = nil
         pendingCopyText = nil
         phase = .idle
+        setSwallowEnter(false)
         panel.showNotice(L10n.panelEmptyTranscript)
         startKeyMonitor()
         Task { @MainActor in
@@ -221,6 +231,7 @@ final class DictationPipeline {
         }
         pendingCopyText = cleaned
         phase = .awaitingCopy
+        setSwallowEnter(false)
         panel.showCopyableReply(cleaned)
         startKeyMonitor()
     }
@@ -240,11 +251,17 @@ final class DictationPipeline {
 
     private func startMeters() {
         stopMeters()
-        meterTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.tickMeter()
+        // Default-mode timers pause while a menu is open or the run loop is tracking events.
+        // Common modes keep the wave moving for the whole listen.
+        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            MainActor.assumeIsolated {
+                self.tickMeter()
             }
         }
+        timer.tolerance = 0.01
+        RunLoop.main.add(timer, forMode: .common)
+        meterTimer = timer
     }
 
     private func tickMeter() {
@@ -308,6 +325,36 @@ final class DictationPipeline {
         }
     }
 
+    private func handleSwallowedEnter() {
+        guard phase == .listening else { return }
+        finishAndSend()
+    }
+
+    private func setSwallowEnter(_ swallow: Bool) {
+        keyStateLock.lock()
+        swallowEnter = swallow
+        keyStateLock.unlock()
+    }
+
+    private func shouldSwallowEnter() -> Bool {
+        keyStateLock.lock()
+        defer { keyStateLock.unlock() }
+        return swallowEnter
+    }
+
+    private func markSwallowed(enter: Bool, escape: Bool, down: Bool) {
+        keyStateLock.lock()
+        if enter { swallowedEnterDown = down }
+        if escape { swallowedEscapeDown = down }
+        keyStateLock.unlock()
+    }
+
+    private func wasSwallowed(enter: Bool) -> Bool {
+        keyStateLock.lock()
+        defer { keyStateLock.unlock() }
+        return enter ? swallowedEnterDown : swallowedEscapeDown
+    }
+
     private func stopKeyMonitor() {
         stopEscapeTap()
         if let globalKeyMonitor {
@@ -322,7 +369,7 @@ final class DictationPipeline {
 
     private func startEscapeTap() {
         stopEscapeTap()
-        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue) | CGEventMask(1 << CGEventType.keyUp.rawValue)
         let userData = Unmanaged.passUnretained(self).toOpaque()
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -339,10 +386,37 @@ final class DictationPipeline {
                     return Unmanaged.passUnretained(event)
                 }
                 let code = event.getIntegerValueField(.keyboardEventKeycode)
-                if code == 53 {
-                    DispatchQueue.main.async {
-                        pipeline.cancel()
+                let isEnter = code == 36 || code == 76
+                let isEscape = code == 53
+                guard isEnter || isEscape else {
+                    return Unmanaged.passUnretained(event)
+                }
+                let isDown = type == .keyDown
+                if isEscape {
+                    if isDown {
+                        pipeline.markSwallowed(enter: false, escape: true, down: true)
+                        DispatchQueue.main.async {
+                            pipeline.cancel()
+                        }
+                    } else {
+                        pipeline.markSwallowed(enter: false, escape: true, down: false)
                     }
+                    return nil
+                }
+                // Enter must not reach the app being typed in. Swallow key-up too,
+                // including the key-up that arrives after listening has already ended.
+                if isDown {
+                    guard pipeline.shouldSwallowEnter() else {
+                        return Unmanaged.passUnretained(event)
+                    }
+                    pipeline.markSwallowed(enter: true, escape: false, down: true)
+                    DispatchQueue.main.async {
+                        pipeline.handleSwallowedEnter()
+                    }
+                    return nil
+                }
+                if pipeline.wasSwallowed(enter: true) {
+                    pipeline.markSwallowed(enter: true, escape: false, down: false)
                     return nil
                 }
                 return Unmanaged.passUnretained(event)
@@ -400,6 +474,7 @@ final class DictationPipeline {
         audioURL = nil
         pendingCopyText = nil
         phase = .idle
+        setSwallowEnter(false)
         panel.hide()
     }
 

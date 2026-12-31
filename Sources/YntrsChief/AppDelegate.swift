@@ -21,8 +21,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        if quitIfAlreadyRunning() {
+            return
+        }
         NSApp.applicationIconImage = AppIcons.applicationIcon()
         setupStatusItem()
+        // Two copies can start together from different folders. Keep the earlier process.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            _ = self?.quitIfAlreadyRunning()
+        }
         CLILocator.warmUp()
         pipeline = DictationPipeline(settings: settings, panel: panel)
         hotKeyManager.onHotKey = { [weak self] in
@@ -61,6 +68,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         WhisperServer.shared.stop()
+        if let statusItem {
+            NSStatusBar.system.removeStatusItem(statusItem)
+            self.statusItem = nil
+        }
+    }
+
+    /// A second copy, including one opened from another folder, would add another identical menu bar icon.
+    @discardableResult
+    private func quitIfAlreadyRunning() -> Bool {
+        let me = ProcessInfo.processInfo.processIdentifier
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: "com.yntrs.chief")
+            .filter { $0.processIdentifier != me && !$0.isTerminated }
+        guard let existing = others.min(by: { $0.processIdentifier < $1.processIdentifier }) else {
+            return false
+        }
+        let iAmNewer = others.contains { $0.processIdentifier < me } || statusItem == nil
+        guard iAmNewer else { return false }
+        existing.activate()
+        if let statusItem {
+            NSStatusBar.system.removeStatusItem(statusItem)
+            self.statusItem = nil
+        }
+        NSApp.terminate(nil)
+        return true
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -99,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func setupStatusItem() {
+        if statusItem != nil { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
             button.image = AppIcons.menuBarIcon()
