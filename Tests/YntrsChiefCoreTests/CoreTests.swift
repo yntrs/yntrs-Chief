@@ -53,6 +53,17 @@ final class GrokOutputParserTests: XCTestCase {
     func testEmptyReturnsNil() {
         XCTAssertNil(GrokOutputParser.replyText(from: "   \n"))
     }
+
+    func testMaxTurnsErrorIsNotAReply() {
+        XCTAssertNil(GrokOutputParser.replyText(from: "Error: max turns reached"))
+        XCTAssertNil(GrokOutputParser.replyText(from: #"{"type":"error","message":"max turns reached"}"#))
+        XCTAssertTrue(GrokOutputParser.isMaxTurnsFailure(stdout: "", stderr: "Error: max turns reached"))
+        XCTAssertFalse(GrokOutputParser.isMaxTurnsFailure("Η απάντηση είναι 42."))
+        XCTAssertEqual(
+            GrokOutputParser.replyText(from: #"{"text":"Το ραντεβού είναι αύριο.","stopReason":"cancelled"}"#),
+            "Το ραντεβού είναι αύριο."
+        )
+    }
 }
 
 final class PromptBuilderTests: XCTestCase {
@@ -230,7 +241,8 @@ final class GrokInvocationTests: XCTestCase {
         XCTAssertTrue(args.contains("--prompt-file"))
         XCTAssertTrue(args.contains("json"))
         XCTAssertTrue(args.contains("--max-turns"))
-        XCTAssertTrue(args.contains("1"))
+        XCTAssertEqual(args[args.firstIndex(of: "--max-turns")! + 1], "\(GrokInvocation.maxTurns)")
+        XCTAssertGreaterThan(GrokInvocation.maxTurns, 1)
         XCTAssertTrue(args.contains("dontAsk"))
         XCTAssertTrue(args.contains(GrokInvocation.disallowedTools))
         XCTAssertFalse(args.contains("--no-memory"))
@@ -241,6 +253,7 @@ final class GrokInvocationTests: XCTestCase {
         let args = GrokInvocation.compatibleArguments(promptFile: "/tmp/prompt.txt")
         XCTAssertTrue(args.contains("--prompt-file"))
         XCTAssertTrue(args.contains("--max-turns"))
+        XCTAssertEqual(args[args.firstIndex(of: "--max-turns")! + 1], "\(GrokInvocation.maxTurns)")
         XCTAssertTrue(args.contains("dontAsk"))
         XCTAssertTrue(args.contains(GrokInvocation.disallowedTools))
         XCTAssertFalse(args.contains("--effort"))

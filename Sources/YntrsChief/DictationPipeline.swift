@@ -175,6 +175,10 @@ final class DictationPipeline {
                     self.showNothingHeard()
                     return
                 }
+                if GrokOutputParser.isMaxTurnsFailure(cleaned) {
+                    self.fail(L10n.panelGrokFailed)
+                    return
+                }
 
                 guard !self.pasteCommitted else { return }
                 self.pasteCommitted = true

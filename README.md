@@ -12,7 +12,7 @@ A macOS menu-bar app whose visible name is exactly **yntrs Chief**. The menu bar
 6. Whisper transcribes locally with `-l el` and translation off. The transcript is not shown or pasted.
 7. The request goes to the local `grok` CLI. Grok follows the spoken request and returns only the field text, in the language of the request unless you ask otherwise.
 8. The reply is pasted once. The panel says "Text inserted." only after the focused field contains the reply. If the first insert method does not land, the other method is tried. If the field still does not contain the reply, the text stays in the panel with a Copy button.
-9. If Grok fails, nothing is pasted. If Grok does not answer within 60 seconds, the panel says "Grok did not answer." Esc stops a stuck call.
+9. If Grok fails, nothing is pasted. A spoken request is allowed enough turns to finish with an answer. The CLI error "max turns reached" is never pasted. If that error still happens, the app retries once. If it still fails, the panel says "Grok failed. Nothing was pasted." Copy appears only when there is a real reply. If Grok does not answer within 60 seconds, the panel says "Grok did not answer." Esc stops a stuck call.
 
 Default shortcut: `Control + Option + Space`.
 

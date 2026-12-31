@@ -2,29 +2,49 @@ import Foundation
 
 public enum GrokOutputParser {
     /// Extracts the assistant text from `grok --output-format json` or plain stdout.
+    /// CLI errors such as "max turns reached" are not a field reply.
     public static func replyText(from stdout: String) -> String? {
         let trimmed = stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
         if let data = trimmed.data(using: .utf8),
            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            if let text = stringField(object["text"]) ?? stringField(object["result"]) {
-                return cleaned(text)
-            }
-            if let message = object["message"] as? [String: Any],
-               let text = stringField(message["text"]) ?? stringField(message["content"]) {
-                return cleaned(text)
-            }
+            return usableReply(from: object)
         }
 
         // Some CLI versions print JSON on the last line after logs.
         if let lastJSON = lastJSONObject(in: trimmed) {
-            if let text = stringField(lastJSON["text"]) ?? stringField(lastJSON["result"]) {
-                return cleaned(text)
+            if let reply = usableReply(from: lastJSON) {
+                return reply
+            }
+            if isCLIErrorObject(lastJSON) {
+                return nil
             }
         }
 
-        return cleaned(trimmed)
+        guard let text = cleaned(trimmed), !isMaxTurnsFailure(text) else { return nil }
+        return text
+    }
+
+    public static func isMaxTurnsFailure(_ text: String) -> Bool {
+        let lowered = text.lowercased()
+        if lowered.contains("max_turns_reached") || lowered.contains("error_max_turns") {
+            return true
+        }
+        let lines = lowered
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return lines.contains { line in
+            let stripped = line
+                .replacingOccurrences(of: "error:", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            return stripped == "max turns reached"
+        }
+    }
+
+    public static func isMaxTurnsFailure(stdout: String, stderr: String) -> Bool {
+        isMaxTurnsFailure(stdout) || isMaxTurnsFailure(stderr)
     }
 
     public static func cleaned(_ raw: String) -> String? {
@@ -44,6 +64,30 @@ public enum GrokOutputParser {
             text = String(text.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return text.isEmpty ? nil : text
+    }
+
+    private static func usableReply(from object: [String: Any]) -> String? {
+        if isCLIErrorObject(object), stringField(object["text"]) == nil, stringField(object["result"]) == nil {
+            return nil
+        }
+        let raw = stringField(object["text"])
+            ?? stringField(object["result"])
+            ?? (object["message"] as? [String: Any]).flatMap { stringField($0["text"]) ?? stringField($0["content"]) }
+        guard let raw, let text = cleaned(raw), !isMaxTurnsFailure(text) else { return nil }
+        return text
+    }
+
+    private static func isCLIErrorObject(_ object: [String: Any]) -> Bool {
+        if let type = stringField(object["type"]), type == "error" || type == "max_turns_reached" {
+            return true
+        }
+        if let subtype = stringField(object["subtype"]), subtype == "error_max_turns" {
+            return true
+        }
+        if let message = stringField(object["message"]), isMaxTurnsFailure(message) {
+            return true
+        }
+        return false
     }
 
     private static func stringField(_ value: Any?) -> String? {

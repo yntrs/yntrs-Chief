@@ -15,6 +15,8 @@ public enum PromptBuilder {
             "- No quotes, no explanations, no markdown, no prefix.",
             "- If the user asked for a specific language or format, follow that. Otherwise answer in the language of the request.",
             "- If the field already has text, use it as context when that helps the request.",
+            "- Finish with the field text. A translation, calculation, lookup, or English rewrite must end with the answer.",
+            "- Do not reply with an error such as max turns reached.",
             ""
         ]
 

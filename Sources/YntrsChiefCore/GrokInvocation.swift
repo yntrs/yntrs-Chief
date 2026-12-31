@@ -4,6 +4,10 @@ public enum GrokInvocation {
     /// Field replies should finish well before this. A stuck CLI is stopped here.
     public static let timeout: TimeInterval = 60
 
+    /// `--max-turns 1` stops a normal spoken request before the answer.
+    /// A translate, calculation, lookup, or English rewrite can take several model rounds.
+    public static let maxTurns = 8
+
     public static let disallowedTools = "run_terminal_cmd,read_file,grep,list_dir,search_replace,write,web_search,web_fetch,Agent"
 
     public static func strictArguments(promptFile: String, workDirectory: String) -> [String] {
@@ -12,7 +16,7 @@ public enum GrokInvocation {
             "--cwd", workDirectory,
             "--prompt-file", promptFile,
             "--output-format", "json",
-            "--max-turns", "1",
+            "--max-turns", "\(maxTurns)",
             "--disable-web-search",
             "--no-plan",
             "--no-subagents",
@@ -28,7 +32,7 @@ public enum GrokInvocation {
             "--no-auto-update",
             "--prompt-file", promptFile,
             "--output-format", "json",
-            "--max-turns", "1",
+            "--max-turns", "\(maxTurns)",
             "--permission-mode", "dontAsk",
             "--disallowed-tools", disallowedTools
         ]

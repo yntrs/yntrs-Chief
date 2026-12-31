@@ -10,9 +10,8 @@ enum GrokClientError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingBinary: return L10n.panelNeedGrok
-        case .failed(let message):
-            let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? L10n.panelGrokFailed : trimmed
+        case .failed:
+            return L10n.panelGrokFailed
         case .emptyReply: return L10n.panelGrokFailed
         case .timedOut: return L10n.panelGrokTimeout
         }
@@ -45,6 +44,7 @@ enum GrokClient {
         let strictArgs = GrokInvocation.strictArguments(promptFile: promptFile.path, workDirectory: workDir.path)
         let fallbackArgs = GrokInvocation.compatibleArguments(promptFile: promptFile.path)
         let firstArgs = currentComposeStyle() == .compatible ? fallbackArgs : strictArgs
+        var usedArgs = firstArgs
         var result = try await runGrok(
             executable: executable,
             arguments: firstArgs,
@@ -54,6 +54,7 @@ enum GrokClient {
         if result.exitCode != 0,
            firstArgs != fallbackArgs,
            GrokInvocation.looksLikeUnknownFlag(result.stderr + "\n" + result.stdout) {
+            usedArgs = fallbackArgs
             result = try await runGrok(
                 executable: executable,
                 arguments: fallbackArgs,
@@ -66,13 +67,42 @@ enum GrokClient {
             setComposeStyle(firstArgs == fallbackArgs ? .compatible : .strict)
         }
 
+        // A turn-cap failure can still leave the answer on stdout. Retry once, then keep a real reply.
+        if isMaxTurnsFailure(result) {
+            let retry = try await runGrok(
+                executable: executable,
+                arguments: usedArgs,
+                workDirectory: workDir.path
+            )
+            if let reply = acceptedReply(from: retry) {
+                return reply
+            }
+            if let reply = GrokOutputParser.replyText(from: result.stdout) {
+                return reply
+            }
+            throw GrokClientError.failed(L10n.panelGrokFailed)
+        }
+
+        if let reply = acceptedReply(from: result) {
+            return reply
+        }
+
         guard result.exitCode == 0 else {
-            throw GrokClientError.failed(firstNonEmpty(result.stderr, result.stdout) ?? L10n.panelGrokFailed)
+            throw GrokClientError.failed(L10n.panelGrokFailed)
         }
-        guard let reply = GrokOutputParser.replyText(from: result.stdout) else {
-            throw GrokClientError.emptyReply
-        }
-        return reply
+        throw GrokClientError.emptyReply
+    }
+
+    private static func acceptedReply(from result: ProcessResult) -> String? {
+        guard let reply = GrokOutputParser.replyText(from: result.stdout) else { return nil }
+        if result.exitCode == 0 { return reply }
+        // Max-turns can exit 1 while stdout still holds the field text.
+        if isMaxTurnsFailure(result) { return reply }
+        return nil
+    }
+
+    private static func isMaxTurnsFailure(_ result: ProcessResult) -> Bool {
+        GrokOutputParser.isMaxTurnsFailure(stdout: result.stdout, stderr: result.stderr)
     }
 
     private static func runGrok(executable: String, arguments: [String], workDirectory: String) async throws -> ProcessResult {
@@ -116,13 +146,5 @@ enum GrokClient {
             "HOME": home,
             "GROK_HOME": (home as NSString).appendingPathComponent(".grok")
         ]
-    }
-
-    private static func firstNonEmpty(_ values: String...) -> String? {
-        for value in values {
-            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty { return trimmed }
-        }
-        return nil
     }
 }
